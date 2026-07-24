@@ -29,7 +29,13 @@ function useBreadcrumb() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  userEmail = null,
+}: {
+  children: ReactNode;
+  userEmail?: string | null;
+}) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const breadcrumb = useBreadcrumb();
 
@@ -57,6 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           breadcrumb={breadcrumb}
           mobileNavOpen={mobileNavOpen}
           onToggleMobileNav={() => setMobileNavOpen((open) => !open)}
+          userEmail={userEmail}
         />
         <main className="min-h-0 flex-1 overflow-auto">{children}</main>
       </div>
