@@ -1,0 +1,9 @@
+{
+  "name": "@ragscope/shared-types",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Types shared between the Next.js web app and the FastAPI rag-engine service (SSE event contract, pipeline stages).",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "sideEffects": false
+}

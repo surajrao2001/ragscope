@@ -1,0 +1,238 @@
+@import "tailwindcss";
+
+/*
+ * RAGScope design system
+ * -----------------------------------------------------------------------
+ * "Pipeline observatory" direction: a dark, precision-instrument surface —
+ * not the generic purple-glow AI dark mode. Base is a cool graphite/ink
+ * tone, the single accent hue is a signal teal-cyan reserved for brand +
+ * "this is live" moments, and status color is a distinct, deliberately
+ * separate set (amber/cyan/green/red) so pipeline state is legible at a
+ * glance on the canvas.
+ */
+@theme {
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-bg-base: #0a0d12;
+  --color-bg-raised: #10141b;
+  --color-bg-panel: #12171f;
+  --color-bg-canvas: #0c1015;
+  --color-bg-inset: #080a0e;
+
+  --color-border-subtle: rgb(148 163 184 / 12%);
+  --color-border-default: rgb(148 163 184 / 20%);
+  --color-border-strong: rgb(148 163 184 / 38%);
+
+  --color-text-primary: #e8ecf3;
+  --color-text-secondary: #99a5b8;
+  --color-text-muted: #5c6577;
+  --color-text-inverted: #0a0d12;
+
+  --color-signal-300: #8ff2e6;
+  --color-signal-400: #4de4d6;
+  --color-signal-500: #17c9ba;
+  --color-signal-600: #0fa89c;
+  --color-signal-700: #0b8579;
+
+  --color-status-pending: #f0b448;
+  --color-status-active: #2fd2ee;
+  --color-status-success: #48d989;
+  --color-status-error: #f2596b;
+
+  --color-danger-500: #f2596b;
+  --color-danger-600: #d43e50;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+
+  --animate-caret-blink: caret-blink 1.05s steps(1) infinite;
+  --animate-pulse-ring: pulse-ring 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-grid-drift: grid-drift 34s linear infinite;
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgb(47 210 238 / 45%);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgb(47 210 238 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(47 210 238 / 0%);
+  }
+}
+
+@keyframes grid-drift {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 48px 48px;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes edge-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/*
+ * Light variant of the instrument theme. Dark is the primary, brand-defining
+ * surface (this is a "lab at night" observability tool), but the ThemeProvider
+ * primitive supports a real light mode for accessibility/preference rather
+ * than being decorative-only.
+ */
+[data-theme="light"] {
+  color-scheme: light;
+  --color-bg-base: #f4f6f8;
+  --color-bg-raised: #ffffff;
+  --color-bg-panel: #ffffff;
+  --color-bg-canvas: #eef1f4;
+  --color-bg-inset: #e7ebef;
+
+  --color-border-subtle: rgb(15 23 42 / 8%);
+  --color-border-default: rgb(15 23 42 / 14%);
+  --color-border-strong: rgb(15 23 42 / 26%);
+
+  --color-text-primary: #10151d;
+  --color-text-secondary: #4b5768;
+  --color-text-muted: #7c8798;
+  --color-text-inverted: #ffffff;
+}
+
+* {
+  border-color: var(--color-border-subtle);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-signal-600);
+  color: #04120f;
+}
+
+/* Thin, instrument-panel scrollbars everywhere. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-strong);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Atmosphere: dot-grid + glow, used behind hero/landing and canvas panels */
+/* ---------------------------------------------------------------------- */
+
+.bg-instrument-grid {
+  background-image: radial-gradient(circle, rgb(148 163 184 / 16%) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.bg-instrument-grid-animated {
+  background-image: radial-gradient(circle, rgb(148 163 184 / 14%) 1px, transparent 1px);
+  background-size: 24px 24px;
+  animation: var(--animate-grid-drift);
+}
+
+.bg-atmosphere {
+  position: relative;
+  isolation: isolate;
+  background: var(--color-bg-base);
+}
+
+.bg-atmosphere::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: radial-gradient(60% 50% at 18% 0%, rgb(23 201 186 / 16%), transparent 60%),
+    radial-gradient(45% 40% at 92% 12%, rgb(47 210 238 / 10%), transparent 65%),
+    var(--color-bg-base);
+}
+
+.bg-atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(circle, rgb(148 163 184 / 14%) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 90%);
+}
+
+/* Edge glow used by PipelineCanvas for the edge leading into an active node */
+.pipeline-edge-active {
+  stroke: var(--color-status-active);
+  stroke-width: 2px;
+  stroke-dasharray: 6 6;
+  filter: drop-shadow(0 0 6px rgb(47 210 238 / 70%));
+  animation: edge-flow 0.6s linear infinite;
+}
+
+.pipeline-edge-success {
+  stroke: var(--color-status-success);
+  stroke-width: 1.5px;
+}
+
+.pipeline-edge-idle {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5px;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
