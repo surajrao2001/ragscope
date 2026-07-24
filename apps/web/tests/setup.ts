@@ -12,6 +12,10 @@ if (typeof window !== "undefined") {
       disconnect() {}
     };
 
+  if (!Element.prototype.scrollTo) {
+    Element.prototype.scrollTo = function scrollTo() {};
+  }
+
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
     configurable: true,
     value: 800,

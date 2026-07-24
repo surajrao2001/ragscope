@@ -80,8 +80,8 @@ function buildNodes(stages: Record<PipelineStage, StageState>): Node<PipelineSta
 function buildEdges(stages: Record<PipelineStage, StageState>): Edge<PipelineEdgeData>[] {
   const edges: Edge<PipelineEdgeData>[] = [];
   for (let i = 0; i < CHAIN.length - 1; i += 1) {
-    const source = CHAIN[i];
-    const target = CHAIN[i + 1];
+    const source = CHAIN[i]!;
+    const target = CHAIN[i + 1]!;
     const targetStatus = statusOf(target, stages);
     edges.push({
       id: `e-${source}-${target}`,
@@ -96,7 +96,11 @@ function buildEdges(stages: Record<PipelineStage, StageState>): Edge<PipelineEdg
 
 export function PipelineCanvas() {
   const stages = usePipelineStore((state) => state.stages);
+  // Only used to seed the initial render; subsequent status changes flow
+  // through the effect below via setNodes/setEdges, not by recomputing this.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const initialNodes = useMemo(() => buildNodes(stages), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const initialEdges = useMemo(() => buildEdges(stages), []);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { usePipelineStore } from "@/lib/store/pipelineStore";
+import { usePipelineStore, type ConnectionState } from "@/lib/store/pipelineStore";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { cn } from "@/lib/utils/cn";
 
-const connectionCopy: Record<string, { label: string; tone: "neutral" | "active" | "success" | "error" | "pending" }> = {
+const connectionCopy: Record<ConnectionState, { label: string; tone: "neutral" | "active" | "success" | "error" | "pending" }> = {
   idle: { label: "idle", tone: "neutral" },
   connecting: { label: "connecting", tone: "pending" },
   streaming: { label: "streaming", tone: "active" },
@@ -23,7 +23,7 @@ export function TokenStreamView() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [tokens.length]);
 
-  const meta = connectionCopy[connection] ?? connectionCopy.idle;
+  const meta = connectionCopy[connection];
   const text = tokens.join("");
 
   return (
