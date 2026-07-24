@@ -1,4 +1,4 @@
-import type { DocumentSummary, RetrievedChunk } from "@ragscope/shared-types";
+import type { DocumentSummary, RetrievedChunk, WorkbenchStage } from "@ragscope/shared-types";
 
 export const mockDocuments: DocumentSummary[] = [
   {
@@ -45,37 +45,37 @@ export const mockDocuments: DocumentSummary[] = [
 
 export const mockRetrievedChunks: RetrievedChunk[] = [
   {
-    id: "chunk_014",
-    documentId: "doc_3ab7",
-    documentTitle: "rag-workbench-blueprint.pdf",
-    chunkIndex: 14,
+    chunk_id: "chunk_014",
+    document_id: "doc_3ab7",
+    document_title: "rag-workbench-blueprint.pdf",
+    chunk_index: 14,
     content:
       "pgvector (inside Supabase Postgres) removes an entire piece of infra that isn't needed at this scale — a real, defensible engineering choice, not a shortcut.",
     score: 0.912,
   },
   {
-    id: "chunk_027",
-    documentId: "doc_9f21",
-    documentTitle: "pgvector-cosine-similarity-notes.md",
-    chunkIndex: 27,
+    chunk_id: "chunk_027",
+    document_id: "doc_9f21",
+    document_title: "pgvector-cosine-similarity-notes.md",
+    chunk_index: 27,
     content:
       "Cosine similarity search over document_chunks.embedding uses an ivfflat index; top-k retrieval (k=5) balances recall against query latency.",
     score: 0.878,
   },
   {
-    id: "chunk_003",
-    documentId: "doc_3ab7",
-    documentTitle: "rag-workbench-blueprint.pdf",
-    chunkIndex: 3,
+    chunk_id: "chunk_003",
+    document_id: "doc_3ab7",
+    document_title: "rag-workbench-blueprint.pdf",
+    chunk_index: 3,
     content:
       "Next.js app owns UI, auth, document CRUD, and the BFF API; a single FastAPI service owns the RAG pipeline end to end.",
     score: 0.841,
   },
   {
-    id: "chunk_091",
-    documentId: "doc_140c",
-    documentTitle: "openai-streaming-completions-guide",
-    chunkIndex: 91,
+    chunk_id: "chunk_091",
+    document_id: "doc_140c",
+    document_title: "openai-streaming-completions-guide",
+    chunk_index: 91,
     content:
       "Server-sent events stream partial completion deltas; the client should buffer tokens and flush on animation frame boundaries for smooth rendering.",
     score: 0.803,
@@ -99,10 +99,10 @@ export const mockContextPayload = {
     threshold: 0.75,
   },
   chunks: mockRetrievedChunks.map((chunk) => ({
-    id: chunk.id,
-    document_id: chunk.documentId,
-    document_title: chunk.documentTitle,
-    chunk_index: chunk.chunkIndex,
+    chunk_id: chunk.chunk_id,
+    document_id: chunk.document_id,
+    document_title: chunk.document_title,
+    chunk_index: chunk.chunk_index,
     score: chunk.score,
     content: chunk.content,
   })),
@@ -112,7 +112,7 @@ export const mockContextPayload = {
 };
 
 export interface StageLatency {
-  stage: "embed" | "retrieve" | "assemble_context" | "generate";
+  stage: WorkbenchStage;
   latencyMs: number;
 }
 

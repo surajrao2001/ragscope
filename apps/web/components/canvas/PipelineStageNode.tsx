@@ -1,9 +1,9 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import type { PipelineStage, PipelineStatus } from "@ragscope/shared-types";
+import type { PipelineStatus, WorkbenchStage } from "@ragscope/shared-types";
 import { cn } from "@/lib/utils/cn";
 
 export interface PipelineStageNodeData {
-  stage: PipelineStage;
+  stage: WorkbenchStage;
   label: string;
   description: string;
   status: PipelineStatus;

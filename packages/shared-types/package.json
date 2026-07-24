@@ -1,9 +1,33 @@
 {
   "name": "@ragscope/shared-types",
   "version": "0.1.0",
+  "description": "Shared TypeScript types and zod schemas for the RAG Workbench monorepo (documents, queries, pipeline events, SSE contract, API error shape).",
   "private": true,
-  "description": "Types shared between the Next.js web app and the FastAPI rag-engine service (SSE event contract, pipeline stages).",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
-  "sideEffects": false
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "rimraf": "^5.0.0",
+    "typescript": "^5.5.0"
+  }
 }

@@ -1,7 +1,11 @@
 import { create } from "zustand";
-import type { PipelineStage, PipelineStatus, RetrievedChunk } from "@ragscope/shared-types";
+import type {
+  PipelineStatus,
+  RetrievedChunk,
+  WorkbenchStage,
+} from "@ragscope/shared-types";
 
-export const PIPELINE_STAGES: PipelineStage[] = [
+export const PIPELINE_STAGES: WorkbenchStage[] = [
   "embed",
   "retrieve",
   "assemble_context",
@@ -17,20 +21,20 @@ export type ConnectionState = "idle" | "connecting" | "streaming" | "done" | "er
 
 interface PipelineStoreState {
   connection: ConnectionState;
-  stages: Record<PipelineStage, StageState>;
+  stages: Record<WorkbenchStage, StageState>;
   chunks: RetrievedChunk[];
   tokens: string[];
   errorMessage: string | null;
 
   setConnection: (state: ConnectionState) => void;
-  setStage: (stage: PipelineStage, status: PipelineStatus, latencyMs?: number) => void;
+  setStage: (stage: WorkbenchStage, status: PipelineStatus, latencyMs?: number) => void;
   setChunks: (chunks: RetrievedChunk[]) => void;
   appendToken: (token: string) => void;
-  setError: (stage: PipelineStage, message: string) => void;
+  setError: (stage: WorkbenchStage, message: string) => void;
   reset: () => void;
 }
 
-const initialStages: Record<PipelineStage, StageState> = {
+const initialStages: Record<WorkbenchStage, StageState> = {
   embed: { status: "pending" },
   retrieve: { status: "pending" },
   assemble_context: { status: "pending" },

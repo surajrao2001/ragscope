@@ -12,7 +12,7 @@ import {
   type Edge,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { PipelineStage, PipelineStatus } from "@ragscope/shared-types";
+import type { PipelineStatus, WorkbenchStage } from "@ragscope/shared-types";
 import { PIPELINE_STAGES, usePipelineStore, type StageState } from "@/lib/store/pipelineStore";
 import { PipelineStageNode, type PipelineStageNodeData } from "./PipelineStageNode";
 import { PipelineEdge, type PipelineEdgeData } from "./PipelineEdge";
@@ -20,7 +20,7 @@ import { PipelineEdge, type PipelineEdgeData } from "./PipelineEdge";
 const nodeTypes = { stage: PipelineStageNode };
 const edgeTypes = { pipeline: PipelineEdge };
 
-const stageMeta: Record<PipelineStage, { label: string; description: string; x: number }> = {
+const stageMeta: Record<WorkbenchStage, { label: string; description: string; x: number }> = {
   embed: { label: "Embed", description: "Query embedded via text-embedding-3-small", x: 40 },
   retrieve: { label: "Retrieve", description: "pgvector cosine similarity, top-k=5", x: 320 },
   assemble_context: {
@@ -33,13 +33,13 @@ const stageMeta: Record<PipelineStage, { label: string; description: string; x: 
 
 const CHAIN = ["start", ...PIPELINE_STAGES, "end"] as const;
 
-function statusOf(id: string, stages: Record<PipelineStage, StageState>): PipelineStatus {
+function statusOf(id: string, stages: Record<WorkbenchStage, StageState>): PipelineStatus {
   if (id === "start") return "success";
   if (id === "end") return stages.generate.status === "success" ? "success" : "pending";
-  return stages[id as PipelineStage].status;
+  return stages[id as WorkbenchStage].status;
 }
 
-function buildNodes(stages: Record<PipelineStage, StageState>): Node<PipelineStageNodeData>[] {
+function buildNodes(stages: Record<WorkbenchStage, StageState>): Node<PipelineStageNodeData>[] {
   return [
     {
       id: "start",
@@ -77,7 +77,7 @@ function buildNodes(stages: Record<PipelineStage, StageState>): Node<PipelineSta
   ];
 }
 
-function buildEdges(stages: Record<PipelineStage, StageState>): Edge<PipelineEdgeData>[] {
+function buildEdges(stages: Record<WorkbenchStage, StageState>): Edge<PipelineEdgeData>[] {
   const edges: Edge<PipelineEdgeData>[] = [];
   for (let i = 0; i < CHAIN.length - 1; i += 1) {
     const source = CHAIN[i]!;

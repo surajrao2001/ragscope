@@ -25,10 +25,10 @@ export function ContextInspector() {
       return {
         ...mockContextPayload,
         chunks: chunks.map((chunk) => ({
-          id: chunk.id,
-          document_id: chunk.documentId,
-          document_title: chunk.documentTitle,
-          chunk_index: chunk.chunkIndex,
+          chunk_id: chunk.chunk_id,
+          document_id: chunk.document_id,
+          document_title: chunk.document_title,
+          chunk_index: chunk.chunk_index,
           score: chunk.score,
           content: chunk.content,
         })),
@@ -37,7 +37,7 @@ export function ContextInspector() {
     return mockContextPayload;
   }, [chunks]);
 
-  const displayedChunks = chunks.length > 0 ? chunks : [];
+  const displayedChunks = chunks.length > 0 ? chunks : mockContextPayload.chunks;
 
   return (
     <Tabs defaultValue="json" className="flex h-full flex-col">
@@ -72,19 +72,15 @@ export function ContextInspector() {
       </TabsContent>
 
       <TabsContent value="chunks" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {(displayedChunks.length > 0 ? displayedChunks : mockContextPayload.chunks.map((c) => ({
-          id: c.id,
-          documentId: c.document_id,
-          documentTitle: c.document_title,
-          chunkIndex: c.chunk_index,
-          score: c.score,
-          content: c.content,
-        }))).map((chunk) => (
-          <div key={chunk.id} className="mb-3 rounded-md border border-border-subtle bg-bg-inset p-3 last:mb-0">
+        {displayedChunks.map((chunk) => (
+          <div
+            key={chunk.chunk_id}
+            className="mb-3 rounded-md border border-border-subtle bg-bg-inset p-3 last:mb-0"
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="truncate font-mono text-xs text-text-secondary">
-                {chunk.documentTitle}
-                <span className="text-text-muted">#{chunk.chunkIndex}</span>
+                {chunk.document_title ?? chunk.document_id}
+                <span className="text-text-muted">#{chunk.chunk_index}</span>
               </span>
               <span className="shrink-0 font-mono text-xs text-signal-400">
                 {(chunk.score * 100).toFixed(1)}%
