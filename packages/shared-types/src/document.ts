@@ -35,3 +35,17 @@ export const DocumentChunkSchema = z.object({
   created_at: z.string().datetime({ offset: true }),
 });
 export type DocumentChunk = z.infer<typeof DocumentChunkSchema>;
+
+/**
+ * BFF list-row DTO for the documents dashboard (not a 1:1 DB row — includes
+ * derived `chunkCount` and uses camelCase for the Next.js JSON surface).
+ */
+export const DocumentSummarySchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  sourceType: DocumentSourceTypeSchema,
+  status: DocumentStatusSchema,
+  chunkCount: z.number().int().nonnegative(),
+  createdAt: z.string().min(1),
+});
+export type DocumentSummary = z.infer<typeof DocumentSummarySchema>;

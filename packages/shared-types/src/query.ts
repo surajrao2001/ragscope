@@ -21,6 +21,18 @@ export const PipelineStageSchema = z.enum([
 ]);
 export type PipelineStage = z.infer<typeof PipelineStageSchema>;
 
+/**
+ * Live canvas / workbench stages only (excludes persisted `done` / `error`
+ * markers used on `query_pipeline_events` rows).
+ */
+export const WorkbenchStageSchema = z.enum([
+  "embed",
+  "retrieve",
+  "assemble_context",
+  "generate",
+]);
+export type WorkbenchStage = z.infer<typeof WorkbenchStageSchema>;
+
 /** Mirrors the `status` check constraint on `query_pipeline_events`. */
 export const PipelineEventStatusSchema = z.enum([
   "pending",
@@ -29,6 +41,9 @@ export const PipelineEventStatusSchema = z.enum([
   "error",
 ]);
 export type PipelineEventStatus = z.infer<typeof PipelineEventStatusSchema>;
+
+/** Alias used by the workbench UI. */
+export type PipelineStatus = PipelineEventStatus;
 
 /**
  * Mirrors `query_pipeline_events` — the persisted row backing pipeline

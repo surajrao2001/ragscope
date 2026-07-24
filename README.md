@@ -1,4 +1,4 @@
-# RAG Workbench (ragscope)
+# RAG Workbench (RAGScope)
 
 An interactive RAG (Retrieval-Augmented Generation) inspector: upload documents, run a query, and watch the entire pipeline — chunking, embedding, vector retrieval, context assembly, LLM generation — visualized live instead of hidden behind a spinner.
 
@@ -39,9 +39,9 @@ The blueprint (section 24) originally scoped pulling generic primitives (`Button
 
 ```
 ragscope/
-├── apps/web/                       # Next.js app (owned by a separate scaffold task)
-├── services/rag-engine/            # FastAPI AI microservice (owned by a separate scaffold task)
-├── packages/shared-types/          # @ragscope/shared-types — zod schemas + TS types shared across the repo
+├── apps/web/                       # Next.js 14 App Router frontend + BFF
+├── services/rag-engine/            # FastAPI AI microservice
+├── packages/shared-types/          # @ragscope/shared-types — zod schemas + TS types
 ├── infra/
 │   ├── docker-compose.yml          # local Redis only; Supabase runs via `supabase start`
 │   └── supabase/migrations/        # SQL migrations applied to the Supabase Postgres instance
@@ -56,68 +56,61 @@ ragscope/
 - Python 3.11+
 - Docker (for local Redis and for the Supabase CLI's local stack)
 - [Supabase CLI](https://supabase.com/docs/guides/cli) (`npm install -g supabase` or see their docs)
-- An OpenAI API key
+- An OpenAI API key (optional for local mock fallbacks in rag-engine)
 
 ## Running locally
 
 ### 1. Local dependencies (Redis + Supabase)
 
-Redis (via docker-compose):
-
 ```bash
 docker compose -f infra/docker-compose.yml up -d
 ```
 
-Supabase (its own local Docker stack — Postgres + pgvector + Auth + Storage + Studio). Run this from `infra/supabase/`:
+Supabase (its own local Docker stack). From `infra/supabase/`:
 
 ```bash
 cd infra/supabase
 supabase start
 ```
 
-`supabase start` prints local `API URL`, `anon key`, `service_role key`, and DB connection string — copy those into your `.env` files (see below). The migration in `infra/supabase/migrations/001_initial.sql` is applied automatically on `supabase start` / `supabase db reset`.
+Copy the printed API URL / keys / DB URL into `.env` (see below). Apply migrations with `supabase db reset` if needed.
 
 ### 2. Environment variables
-
-Copy the root example and fill in real values:
 
 ```bash
 cp .env.example .env
 ```
 
-`.env.example` documents every variable needed across `apps/web`, `services/rag-engine`, Supabase, Upstash, and OpenAI. Each app also reads its own `.env.local` / `.env` (Next.js and FastAPI conventions differ) — copy the relevant subset once those apps are scaffolded.
-
 ### 3. `apps/web` (Next.js)
 
+From the repo root (npm workspaces):
+
 ```bash
-cd apps/web
 npm install
-npm run dev
+npm run dev --workspace apps/web
 ```
 
-Runs on `http://localhost:3000` by default.
+Runs on `http://localhost:3000`. Demo workbench: `/workbench/demo-query`.
+
+See [`apps/web/README.md`](./apps/web/README.md) for lint/test/build details.
 
 ### 4. `services/rag-engine` (FastAPI)
 
 ```bash
 cd services/rag-engine
-python -m venv .venv && source .venv/bin/activate  # or .venv\Scripts\activate on Windows
-pip install -r requirements.txt
+python -m venv .venv && .venv\Scripts\activate  # or: source .venv/bin/activate
+pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-Runs on `http://localhost:8000` by default; `apps/web` proxies query/SSE requests to it via `RAG_ENGINE_URL`.
-
-> Note: `apps/web` and `services/rag-engine` are scaffolded in their own feature branches/PRs — this repo state may not yet contain their full source if you're looking at `feature/shared-infra` in isolation.
+Runs on `http://localhost:8000`; health at `/health`. Missing `OPENAI_API_KEY` / `DATABASE_URL` fall back to mock providers.
 
 ### 5. `packages/shared-types`
 
-Consumed by `apps/web` as a workspace dependency. To build it standalone:
+Consumed by `apps/web` as a workspace dependency (source entry via Next `transpilePackages`).
 
 ```bash
-cd packages/shared-types
-npm install
-npm run build
+npm run typecheck --workspace packages/shared-types
 ```
 
 ## Branching / workflow
