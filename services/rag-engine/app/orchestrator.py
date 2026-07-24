@@ -1,0 +1,208 @@
+"""LLM provider interface + pipeline orchestration that emits SSE events.
+
+`LLMProvider` is deliberately provider-agnostic (blueprint section 11) so
+swapping in Groq/Gemini/a self-hosted model later is a config change, not a
+rewrite. `PipelineOrchestrator` wires embed -> retrieve -> assemble_context
+-> generate together, wrapping each stage so a failure emits a typed
+`pipeline.error` event identifying exactly which stage broke (section 21).
+"""
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import AsyncIterator
+from typing import Protocol, runtime_checkable
+
+from app.config import get_settings
+from app.embeddings import EmbeddingProvider, get_embedding_provider
+from app.events import (
+    AnyPipelineEvent,
+    PipelineDoneEvent,
+    PipelineErrorEvent,
+    PipelineStage,
+    PipelineStageEvent,
+    PipelineTokenEvent,
+    RetrievedChunkPayload,
+    StageStatus,
+)
+from app.logging_config import get_logger
+from app.retrieval import RetrievedChunk, Retriever, get_retriever
+
+logger = get_logger(__name__)
+
+SYSTEM_PROMPT = (
+    "You are the RAG Workbench assistant. Answer only using the provided "
+    "context chunks and cite the chunk index for each claim you make. If the "
+    "context does not contain enough information to answer confidently, say "
+    "you don't know instead of guessing."
+)
+
+DEFAULT_TOP_K = 5
+
+
+@runtime_checkable
+class LLMProvider(Protocol):
+    """Provider-agnostic interface for streaming chat completions."""
+
+    def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
+        ...
+
+
+class OpenAILLMProvider:
+    """Streams chat completions from OpenAI's `gpt-4o-mini`."""
+
+    def __init__(self, api_key: str, model: str = "gpt-4o-mini") -> None:
+        from openai import AsyncOpenAI
+
+        self._client = AsyncOpenAI(api_key=api_key)
+        self._model = model
+
+    async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
+        stream = await self._client.chat.completions.create(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            stream=True,
+        )
+        async for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta.content
+            if delta:
+                yield delta
+
+
+class FakeLLMProvider:
+    """Deterministic canned-token streamer for local dev/tests without an API key."""
+
+    def __init__(self, tokens: list[str] | None = None) -> None:
+        self._tokens = tokens or ["This ", "is ", "a ", "mock ", "response."]
+
+    async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
+        for token in self._tokens:
+            yield token
+
+
+def get_llm_provider() -> LLMProvider:
+    """Factory: OpenAI provider when `OPENAI_API_KEY` is configured, else a fake."""
+    settings = get_settings()
+    if settings.openai_api_key:
+        return OpenAILLMProvider(api_key=settings.openai_api_key, model=settings.llm_model)
+    logger.warning("orchestrator.no_api_key_using_fake_llm_provider")
+    return FakeLLMProvider()
+
+
+def _assemble_context(chunks: list[RetrievedChunk]) -> str:
+    return "\n\n".join(f"[chunk {chunk.chunk_index}] {chunk.content}" for chunk in chunks)
+
+
+def _elapsed_ms(start: float) -> int:
+    return int((time.perf_counter() - start) * 1000)
+
+
+class PipelineOrchestrator:
+    """Runs embed -> retrieve -> assemble_context -> generate, yielding SSE events.
+
+    All dependencies (`embedder`, `retriever`, `llm`) are injectable so the
+    pipeline can be exercised in tests with fakes -- e.g. `FakeRetriever` +
+    `FakeLLMProvider` -- without any network access or a live database.
+    """
+
+    def __init__(
+        self,
+        embedder: EmbeddingProvider | None = None,
+        retriever: Retriever | None = None,
+        llm: LLMProvider | None = None,
+        top_k: int = DEFAULT_TOP_K,
+    ) -> None:
+        self._embedder = embedder or get_embedding_provider()
+        self._retriever = retriever or get_retriever()
+        self._llm = llm or get_llm_provider()
+        self._top_k = top_k
+
+    async def run(
+        self,
+        prompt: str,
+        query_id: str | None = None,
+        document_id: str | None = None,
+    ) -> AsyncIterator[AnyPipelineEvent]:
+        query_id = query_id or str(uuid.uuid4())
+        pipeline_start = time.perf_counter()
+
+        query_embedding = None
+        async for event in self._run_stage(PipelineStage.EMBED):
+            yield event
+        try:
+            stage_start = time.perf_counter()
+            query_embedding = await self._embedder.embed_one(prompt)
+        except Exception as exc:  # noqa: BLE001 - surfaced as a typed pipeline.error event
+            logger.exception("pipeline.embed_failed", query_id=query_id)
+            yield PipelineErrorEvent(stage=PipelineStage.EMBED, message=str(exc))
+            return
+        yield PipelineStageEvent(
+            stage=PipelineStage.EMBED, status=StageStatus.SUCCESS, latency_ms=_elapsed_ms(stage_start)
+        )
+
+        chunks: list[RetrievedChunk] = []
+        async for event in self._run_stage(PipelineStage.RETRIEVE):
+            yield event
+        try:
+            stage_start = time.perf_counter()
+            chunks = await self._retriever.top_k(query_embedding, k=self._top_k, document_id=document_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("pipeline.retrieve_failed", query_id=query_id)
+            yield PipelineErrorEvent(stage=PipelineStage.RETRIEVE, message=str(exc))
+            return
+        yield PipelineStageEvent(
+            stage=PipelineStage.RETRIEVE,
+            status=StageStatus.SUCCESS,
+            latency_ms=_elapsed_ms(stage_start),
+            chunks=[
+                RetrievedChunkPayload(
+                    chunk_id=chunk.chunk_id,
+                    document_id=chunk.document_id,
+                    chunk_index=chunk.chunk_index,
+                    content=chunk.content,
+                    score=chunk.score,
+                )
+                for chunk in chunks
+            ],
+        )
+
+        async for event in self._run_stage(PipelineStage.ASSEMBLE_CONTEXT):
+            yield event
+        try:
+            stage_start = time.perf_counter()
+            context = _assemble_context(chunks)
+            user_prompt = f"Context:\n{context}\n\nQuestion: {prompt}"
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("pipeline.assemble_context_failed", query_id=query_id)
+            yield PipelineErrorEvent(stage=PipelineStage.ASSEMBLE_CONTEXT, message=str(exc))
+            return
+        yield PipelineStageEvent(
+            stage=PipelineStage.ASSEMBLE_CONTEXT,
+            status=StageStatus.SUCCESS,
+            latency_ms=_elapsed_ms(stage_start),
+        )
+
+        async for event in self._run_stage(PipelineStage.GENERATE):
+            yield event
+        try:
+            stage_start = time.perf_counter()
+            async for token in self._llm.stream_completion(SYSTEM_PROMPT, user_prompt):
+                yield PipelineTokenEvent(token=token)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("pipeline.generate_failed", query_id=query_id)
+            yield PipelineErrorEvent(stage=PipelineStage.GENERATE, message=str(exc))
+            return
+        yield PipelineStageEvent(
+            stage=PipelineStage.GENERATE, status=StageStatus.SUCCESS, latency_ms=_elapsed_ms(stage_start)
+        )
+
+        yield PipelineDoneEvent(query_id=query_id, total_latency_ms=_elapsed_ms(pipeline_start))
+
+    @staticmethod
+    async def _run_stage(stage: PipelineStage) -> AsyncIterator[AnyPipelineEvent]:
+        yield PipelineStageEvent(stage=stage, status=StageStatus.ACTIVE)

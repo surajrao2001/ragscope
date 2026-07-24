@@ -1,0 +1,117 @@
+"""FastAPI entrypoint for the RAG Workbench AI microservice.
+
+Owns chunking, embeddings, vector search orchestration, and LLM streaming
+(blueprint section 2). CORS is locked to the deployed frontend origin via
+`CORS_ORIGINS` (section 13); every request is logged as structured JSON
+correlated by `request_id`/`query_id` (section 14).
+"""
+from __future__ import annotations
+
+import time
+import uuid
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from app.auth import AuthenticatedUser, get_current_user
+from app.config import get_settings
+from app.events import to_sse
+from app.logging_config import configure_logging, get_logger
+from app.orchestrator import PipelineOrchestrator
+
+configure_logging()
+logger = get_logger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    logger.info("rag_engine.startup", environment=settings.environment)
+    yield
+    logger.info("rag_engine.shutdown")
+
+
+app = FastAPI(
+    title="RAG Workbench - AI Engine",
+    description="Chunking, embeddings, vector retrieval, and LLM orchestration for the RAG Workbench.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+_settings = get_settings()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def request_context_middleware(request: Request, call_next):
+    """Binds a request_id to every log line emitted while handling this request."""
+    request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+    structlog.contextvars.clear_contextvars()
+    structlog.contextvars.bind_contextvars(request_id=request_id)
+
+    start = time.perf_counter()
+    response = await call_next(request)
+    duration_ms = int((time.perf_counter() - start) * 1000)
+
+    logger.info(
+        "http.request",
+        method=request.method,
+        path=request.url.path,
+        status_code=response.status_code,
+        duration_ms=duration_ms,
+    )
+    response.headers["x-request-id"] = request_id
+    return response
+
+
+class HealthResponse(BaseModel):
+    status: str
+    service: str
+    version: str
+
+
+@app.get("/health", response_model=HealthResponse, tags=["system"])
+async def health() -> HealthResponse:
+    return HealthResponse(status="ok", service="rag-engine", version=app.version)
+
+
+class QueryRequest(BaseModel):
+    prompt: str = Field(min_length=1)
+    document_id: str | None = None
+
+
+@app.post("/api/query", tags=["pipeline"])
+async def run_query(
+    payload: QueryRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> StreamingResponse:
+    """Opens an SSE stream for a single RAG query.
+
+    Runs embed -> retrieve -> assemble_context -> generate, relaying each
+    stage/token/done/error event to the caller (typically the Next.js BFF,
+    which relays it on to the browser) as it happens.
+    """
+    if not payload.prompt.strip():
+        raise HTTPException(status_code=400, detail="prompt must not be empty")
+
+    query_id = str(uuid.uuid4())
+    orchestrator = PipelineOrchestrator()
+    logger.info("query.started", query_id=query_id, user_id=user.user_id)
+
+    async def event_stream():
+        async for event in orchestrator.run(
+            prompt=payload.prompt, query_id=query_id, document_id=payload.document_id
+        ):
+            yield to_sse(event)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
