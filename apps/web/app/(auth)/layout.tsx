@@ -9,8 +9,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </Link>
       {children}
       <p className="mt-8 max-w-sm text-center font-mono text-[11px] leading-relaxed text-text-muted">
-        Auth is UI-only on this branch — Supabase Auth wiring lands on
-        feature/supabase-auth.
+        Sessions are held in httpOnly cookies via Supabase Auth — the browser
+        never handles raw tokens.
       </p>
     </div>
   );

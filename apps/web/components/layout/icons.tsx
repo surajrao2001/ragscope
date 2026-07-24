@@ -106,3 +106,13 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function SignOutIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <path d="M8 17.5H4.75a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1H8" />
+      <path d="M13.25 14 17 10.25 13.25 6.5" />
+      <path d="M17 10.25H7.5" />
+    </svg>
+  );
+}
