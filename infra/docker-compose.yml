@@ -1,0 +1,34 @@
+# Local development infra for the RAG Workbench.
+#
+# This file intentionally only runs Redis. Per the blueprint (section 19,
+# "Docker Architecture"): Supabase is NOT hand-rolled here — it ships its
+# own local Docker stack (Postgres + pgvector + Auth + Storage + Studio)
+# managed by the Supabase CLI. Run it separately with:
+#
+#   supabase start
+#
+# from the `infra/supabase/` directory (see infra/supabase/migrations/ for
+# the schema applied on top of that local stack). `supabase stop` tears it
+# down again.
+#
+# Usage:
+#   docker compose -f infra/docker-compose.yml up -d
+#   docker compose -f infra/docker-compose.yml down
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: ragscope-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  redis-data:

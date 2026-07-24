@@ -15,3 +15,10 @@ coverage/
 *.log
 .venv/
 venv/
+*.tsbuildinfo
+.vscode/
+.idea/
+Thumbs.db
+# Supabase CLI local-only artifacts (config.toml itself should be committed)
+supabase/.branches
+supabase/.temp
