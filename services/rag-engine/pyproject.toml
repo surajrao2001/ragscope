@@ -1,0 +1,29 @@
+[project]
+name = "rag-engine"
+version = "0.1.0"
+description = "RAG Workbench AI microservice: chunking, embeddings, retrieval, and LLM orchestration."
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
+# E501: line length is enforced by the formatter, not the linter.
+# B008: FastAPI's `Depends(...)`/`Security(...)` default-argument pattern is
+# idiomatic and intentional, not a real "mutable default" bug.
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
