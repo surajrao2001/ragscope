@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import type { DocumentSourceType, DocumentStatus, DocumentSummary } from "@ragscope/shared-types";
 import { getSessionUser } from "@/lib/auth/getSessionUser";
 import { apiError } from "@/lib/auth/apiError";
@@ -65,13 +65,25 @@ export async function GET() {
 }
 
 /**
- * Uploads a document: validates it, writes the raw bytes to Storage,
- * inserts the `documents` row (`status: "processing"`), and hands off to
- * the FastAPI rag-engine for chunking + embedding (blueprint §10). If
- * scheduling the ingest job itself fails (not the ingest job -- that runs
- * in the background and updates status on its own), the document is
- * marked `failed` immediately so the UI never shows an indefinite
- * "processing" state for something that never actually started.
+ * Uploads a document: validates it, writes the raw bytes to Storage, and
+ * inserts the `documents` row (`status: "processing"`) -- then returns
+ * `201` immediately. The hand-off to the FastAPI rag-engine (which itself
+ * only chunks/embeds in a `BackgroundTask` after acking) is scheduled via
+ * `after()` instead of being awaited here: the actual latency the user was
+ * feeling wasn't chunk/embed time (that already ran off-request), it was
+ * this route awaiting the network round trip to the rag-engine -- DNS/TLS
+ * plus a possible cold start on a spun-down free-tier instance -- for no
+ * benefit, since nothing in that response is used before replying to the
+ * browser. `after()` keeps the invocation alive until the callback
+ * settles, so the ingest request is still guaranteed to be sent even
+ * though the client already has its response (blueprint §10, §21).
+ *
+ * If scheduling the ingest job itself fails (not the ingest job -- that
+ * runs in the background and updates status on its own), the document
+ * row is flipped to `failed` after the fact; the client picks that up via
+ * the Realtime subscription (or its polling fallback) rather than from
+ * this response, so the UI never shows an indefinite "processing" state
+ * for something that never actually started.
  */
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -143,18 +155,19 @@ export async function POST(request: Request) {
 
   const summary = toDocumentSummary(inserted as DocumentRow);
 
-  const ingestResult = await scheduleIngestion({
-    supabase,
-    documentId,
-    storagePath,
-    sourceType: validation.sourceType,
-  });
+  after(async () => {
+    const ingestResult = await scheduleIngestion({
+      supabase,
+      documentId,
+      storagePath,
+      sourceType: validation.sourceType,
+    });
 
-  if (!ingestResult.scheduled) {
-    console.error("documents.ingest_schedule_failed", { documentId, reason: ingestResult.reason });
-    await supabase.from("documents").update({ status: "failed" }).eq("id", documentId);
-    summary.status = "failed";
-  }
+    if (!ingestResult.scheduled) {
+      console.error("documents.ingest_schedule_failed", { documentId, reason: ingestResult.reason });
+      await supabase.from("documents").update({ status: "failed" }).eq("id", documentId);
+    }
+  });
 
   return NextResponse.json({ document: summary }, { status: 201 });
 }

@@ -10,6 +10,7 @@ import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { SearchIcon, TrashIcon, UploadIcon } from "@/components/layout/icons";
 import { deleteDocument, fetchDocuments, uploadDocument } from "@/lib/documents/api";
 import { validateUpload } from "@/lib/documents/validateUpload";
+import { useDocumentsRealtime } from "@/lib/documents/useDocumentsRealtime";
 import { formatDate } from "@/lib/utils/format";
 import type { DocumentStatus, DocumentSummary } from "@ragscope/shared-types";
 
@@ -20,7 +21,16 @@ const statusTone: Record<DocumentStatus, StatusTone> = {
 };
 
 const ACCEPTED_EXTENSIONS = ".pdf,.txt,.md";
-const PROCESSING_POLL_MS = 3000;
+
+/**
+ * Fallback-only poll cadence. Supabase Realtime (`useDocumentsRealtime`)
+ * is the primary way status flips reach the UI now; this interval only
+ * kicks in while the Realtime channel isn't `connected` (e.g. Realtime
+ * hasn't been enabled for the project -- see
+ * `infra/supabase/migrations/003_realtime_documents.sql`), so the page
+ * still self-heals instead of showing a stuck "processing" row forever.
+ */
+const PROCESSING_POLL_FALLBACK_MS = 3000;
 
 export default function DocumentsPage() {
   const [query, setQuery] = useState("");
@@ -28,15 +38,20 @@ export default function DocumentsPage() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
+  const realtimeStatus = useDocumentsRealtime(queryClient);
 
   const documentsQuery = useQuery({
     queryKey: ["documents"],
     queryFn: fetchDocuments,
-    // Ingestion runs as a FastAPI background task (blueprint §10) — keep
-    // polling while anything is still "processing" so status/chunk counts
-    // update without a manual refresh, then stop once nothing is pending.
-    refetchInterval: (query) =>
-      query.state.data?.some((doc) => doc.status === "processing") ? PROCESSING_POLL_MS : false,
+    // Ingestion runs as a FastAPI background task (blueprint §10) and
+    // status flips are pushed live via `useDocumentsRealtime`, so polling
+    // is only a fallback: skip it once the Realtime channel is connected,
+    // and only poll while something is actually "processing".
+    refetchInterval: (query) => {
+      const hasProcessing = query.state.data?.some((doc) => doc.status === "processing");
+      if (!hasProcessing) return false;
+      return realtimeStatus === "connected" ? false : PROCESSING_POLL_FALLBACK_MS;
+    },
   });
 
   const uploadMutation = useMutation({
