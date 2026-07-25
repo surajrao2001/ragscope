@@ -23,12 +23,12 @@ const statusTone: Record<DocumentStatus, StatusTone> = {
 const ACCEPTED_EXTENSIONS = ".pdf,.txt,.md";
 
 /**
- * Fallback-only poll cadence. Supabase Realtime (`useDocumentsRealtime`)
- * is the primary way status flips reach the UI now; this interval only
- * kicks in while the Realtime channel isn't `connected` (e.g. Realtime
- * hasn't been enabled for the project -- see
- * `infra/supabase/migrations/003_realtime_documents.sql`), so the page
- * still self-heals instead of showing a stuck "processing" row forever.
+ * Poll while any document is still `processing`. Supabase Realtime
+ * (`useDocumentsRealtime`) is the fast path for status flips when the
+ * `documents` table is in the `supabase_realtime` publication (see
+ * `infra/supabase/migrations/003_realtime_documents.sql`); this interval
+ * keeps the UI self-healing even if Realtime isn't enabled yet or the
+ * channel is subscribed but not delivering events.
  */
 const PROCESSING_POLL_FALLBACK_MS = 3000;
 
@@ -38,7 +38,8 @@ export default function DocumentsPage() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
-  const realtimeStatus = useDocumentsRealtime(queryClient);
+  // Keep the Realtime subscription mounted for instant cache updates.
+  useDocumentsRealtime(queryClient);
 
   const documentsQuery = useQuery({
     queryKey: ["documents"],
@@ -50,7 +51,12 @@ export default function DocumentsPage() {
     refetchInterval: (query) => {
       const hasProcessing = query.state.data?.some((doc) => doc.status === "processing");
       if (!hasProcessing) return false;
-      return realtimeStatus === "connected" ? false : PROCESSING_POLL_FALLBACK_MS;
+      // Always poll while something is processing. Realtime is the fast
+      // path when the table is in `supabase_realtime`, but the channel can
+      // report `SUBSCRIBED` even before that publication is configured —
+      // in that case events never arrive and disabling the poll left the
+      // UI stuck until a manual refresh.
+      return PROCESSING_POLL_FALLBACK_MS;
     },
   });
 
