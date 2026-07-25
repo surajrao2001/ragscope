@@ -9,7 +9,10 @@ insert into storage.buckets (id, name, public)
 values ('documents', 'documents', false)
 on conflict (id) do nothing;
 
-alter table storage.objects enable row level security;
+-- NOTE: RLS is already enabled on storage.objects by Supabase itself, and on
+-- hosted projects the SQL editor role doesn't own that table, so an explicit
+-- `alter table storage.objects enable row level security;` fails with
+-- "42501: must be owner of table objects". Policies below are sufficient.
 
 create policy "own document objects select"
     on storage.objects for select

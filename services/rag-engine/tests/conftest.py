@@ -7,8 +7,11 @@ import os
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 os.environ.setdefault("SUPABASE_JWT_SECRET", "test-secret-do-not-use-in-prod")
-os.environ.pop("OPENAI_API_KEY", None)
-os.environ.pop("DATABASE_URL", None)
+# Force-clear optional secrets so a developer `.env` can't leak into tests
+# (pydantic-settings still reads env_file unless these override it).
+os.environ["OPENAI_API_KEY"] = ""
+os.environ["DATABASE_URL"] = ""
+os.environ["SUPABASE_URL"] = ""
 
 import pytest
 
