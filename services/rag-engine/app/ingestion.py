@@ -13,12 +13,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from io import BytesIO
 
-import httpx
 from pypdf import PdfReader
 
 from app.chunking import Chunk, chunk_text
 from app.config import get_settings
 from app.embeddings import EmbeddingProvider, get_embedding_provider
+from app.http import create_async_client
 from app.logging_config import get_logger
 from app.pgvector import to_pgvector_literal
 
@@ -46,7 +46,7 @@ class IngestRequest:
 
 
 async def download_file(file_url: str) -> bytes:
-    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+    async with create_async_client(timeout=30.0, follow_redirects=True) as client:
         response = await client.get(file_url)
         response.raise_for_status()
         return response.content

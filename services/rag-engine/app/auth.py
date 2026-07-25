@@ -25,6 +25,8 @@ from jose import JWTError, jwk, jwt
 from jose.exceptions import JWKError
 
 from app.config import get_settings
+from app.http import create_client
+from app.logging_config import get_logger
 
 JWT_AUDIENCE = "authenticated"
 ASYMMETRIC_ALGORITHMS = ("ES256", "RS256", "EdDSA")
@@ -32,6 +34,7 @@ LEGACY_ALGORITHM = "HS256"
 _JWKS_TTL_SECONDS = 3600
 
 _bearer_scheme = HTTPBearer(auto_error=False)
+logger = get_logger(__name__)
 
 # Simple process-local JWKS cache: {supabase_url: (fetched_at, keys_by_kid)}
 _jwks_cache: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
@@ -51,9 +54,10 @@ def _fetch_jwks(supabase_url: str) -> dict[str, dict[str, Any]]:
         return cached[1]
 
     jwks_url = f"{supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
-    response = httpx.get(jwks_url, timeout=10.0)
-    response.raise_for_status()
-    keys = {item["kid"]: item for item in response.json().get("keys", []) if "kid" in item}
+    with create_client(timeout=10.0) as client:
+        response = client.get(jwks_url)
+        response.raise_for_status()
+        keys = {item["kid"]: item for item in response.json().get("keys", []) if "kid" in item}
     _jwks_cache[supabase_url] = (now, keys)
     return keys
 
@@ -140,6 +144,7 @@ async def get_current_user(
             jwt_secret=settings.supabase_jwt_secret,
         )
     except JWTError as exc:
+        logger.warning("auth.jwt_rejected", detail=str(exc))
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid token: {exc}",
