@@ -107,6 +107,15 @@ export function SearchIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function TrashIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <path d="M4.5 6h11M8.25 6V4.25a1 1 0 0 1 1-1h1.5a1 1 0 0 1 1 1V6M6.5 6l.6 9a1 1 0 0 0 1 .95h3.8a1 1 0 0 0 1-.95l.6-9" />
+      <path d="M8.5 9v4.5M11.5 9v4.5" />
+    </svg>
+  );
+}
+
 export function SignOutIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...base(props)}>

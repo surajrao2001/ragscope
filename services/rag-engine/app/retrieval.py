@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from app.config import get_settings
 from app.logging_config import get_logger
+from app.pgvector import to_pgvector_literal
 
 logger = get_logger(__name__)
 
@@ -77,7 +78,7 @@ class PgVectorRetriever:
         document_id: str | None = None,
     ) -> list[RetrievedChunk]:
         pool = await self._get_pool()
-        vector_literal = _to_pgvector_literal(query_embedding)
+        vector_literal = to_pgvector_literal(query_embedding)
         async with pool.acquire() as connection:
             rows = await connection.fetch(TOP_K_QUERY, vector_literal, document_id, k)
         return [
@@ -110,11 +111,6 @@ class FakeRetriever:
         document_id: str | None = None,
     ) -> list[RetrievedChunk]:
         return self._fixed_results[:k]
-
-
-def _to_pgvector_literal(embedding: list[float]) -> str:
-    """Format a Python float list as a pgvector input literal, e.g. `[0.1,0.2]`."""
-    return "[" + ",".join(f"{value:.8f}" for value in embedding) + "]"
 
 
 def get_retriever() -> Retriever:

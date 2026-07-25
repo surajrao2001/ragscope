@@ -1,13 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { ChangeEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Panel } from "@/components/ui/Panel";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
-import { SearchIcon, UploadIcon } from "@/components/layout/icons";
-import { mockDocuments } from "@/lib/mock/pipeline";
+import { SearchIcon, TrashIcon, UploadIcon } from "@/components/layout/icons";
+import { deleteDocument, fetchDocuments, uploadDocument } from "@/lib/documents/api";
+import { validateUpload } from "@/lib/documents/validateUpload";
 import { formatDate } from "@/lib/utils/format";
-import type { DocumentStatus } from "@ragscope/shared-types";
+import type { DocumentStatus, DocumentSummary } from "@ragscope/shared-types";
 
 const statusTone: Record<DocumentStatus, StatusTone> = {
   ready: "success",
@@ -15,14 +19,71 @@ const statusTone: Record<DocumentStatus, StatusTone> = {
   failed: "error",
 };
 
+const ACCEPTED_EXTENSIONS = ".pdf,.txt,.md";
+const PROCESSING_POLL_MS = 3000;
+
 export default function DocumentsPage() {
   const [query, setQuery] = useState("");
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
 
-  const documents = useMemo(() => {
+  const documentsQuery = useQuery({
+    queryKey: ["documents"],
+    queryFn: fetchDocuments,
+    // Ingestion runs as a FastAPI background task (blueprint §10) — keep
+    // polling while anything is still "processing" so status/chunk counts
+    // update without a manual refresh, then stop once nothing is pending.
+    refetchInterval: (query) =>
+      query.state.data?.some((doc) => doc.status === "processing") ? PROCESSING_POLL_MS : false,
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: uploadDocument,
+    onSuccess: (document) => {
+      setUploadError(null);
+      queryClient.setQueryData<DocumentSummary[]>(["documents"], (current) => [
+        document,
+        ...(current ?? []),
+      ]);
+    },
+    onError: (error: Error) => setUploadError(error.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteDocument,
+    onSuccess: (_result, deletedId) => {
+      queryClient.setQueryData<DocumentSummary[]>(["documents"], (current) =>
+        (current ?? []).filter((doc) => doc.id !== deletedId)
+      );
+      setPendingDeleteId(null);
+    },
+  });
+
+  const documents = useMemo(() => documentsQuery.data ?? [], [documentsQuery.data]);
+  const filteredDocuments = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return mockDocuments;
-    return mockDocuments.filter((doc) => doc.title.toLowerCase().includes(term));
-  }, [query]);
+    if (!term) return documents;
+    return documents.filter((doc) => doc.title.toLowerCase().includes(term));
+  }, [documents, query]);
+
+  const documentPendingDelete = documents.find((doc) => doc.id === pendingDeleteId) ?? null;
+
+  function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const validation = validateUpload(file);
+    if (!validation.ok) {
+      setUploadError(validation.message);
+      return;
+    }
+
+    setUploadError(null);
+    uploadMutation.mutate(file);
+  }
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 md:px-8">
@@ -36,10 +97,46 @@ export default function DocumentsPage() {
             Source material chunked, embedded, and ready for retrieval.
           </p>
         </div>
-        <Button leadingIcon={<UploadIcon className="h-4 w-4" />} disabled title="Upload lands on feature/document-ingestion">
-          Upload document
-        </Button>
+        <div className="flex flex-col items-end gap-1.5">
+          <Button
+            leadingIcon={<UploadIcon className="h-4 w-4" />}
+            isLoading={uploadMutation.isPending}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Upload document
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPTED_EXTENSIONS}
+            className="hidden"
+            onChange={handleFileSelected}
+          />
+          <p className="font-mono text-[10px] uppercase tracking-wide text-text-muted">
+            PDF, TXT, MD · max 10MB
+          </p>
+        </div>
       </div>
+
+      {uploadError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2 text-sm text-status-error"
+        >
+          {uploadError}
+        </p>
+      ) : null}
+
+      {documentsQuery.isError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2 text-sm text-status-error"
+        >
+          {documentsQuery.error instanceof Error
+            ? documentsQuery.error.message
+            : "Failed to load documents."}
+        </p>
+      ) : null}
 
       <div className="relative max-w-sm">
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
@@ -60,10 +157,11 @@ export default function DocumentsPage() {
               <th className="px-4 py-3 font-medium">Status</th>
               <th className="px-4 py-3 font-medium">Chunks</th>
               <th className="px-4 py-3 font-medium">Created</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {documents.map((doc) => (
+            {filteredDocuments.map((doc) => (
               <tr key={doc.id} className="border-b border-border-subtle last:border-0 hover:bg-white/[0.02]">
                 <td className="max-w-xs truncate px-4 py-3 font-medium text-text-primary">{doc.title}</td>
                 <td className="px-4 py-3">
@@ -76,18 +174,54 @@ export default function DocumentsPage() {
                 </td>
                 <td className="px-4 py-3 font-mono text-text-secondary">{doc.chunkCount || "—"}</td>
                 <td className="px-4 py-3 font-mono text-text-secondary">{formatDate(doc.createdAt)}</td>
+                <td className="px-4 py-3 text-right">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Delete ${doc.title}`}
+                    onClick={() => setPendingDeleteId(doc.id)}
+                  >
+                    <TrashIcon className="h-4 w-4" />
+                  </Button>
+                </td>
               </tr>
             ))}
-            {documents.length === 0 ? (
+            {!documentsQuery.isLoading && filteredDocuments.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-sm text-text-muted">
-                  No documents match &ldquo;{query}&rdquo;.
+                <td colSpan={6} className="px-4 py-10 text-center text-sm text-text-muted">
+                  {documents.length === 0
+                    ? "No documents yet. Upload a PDF, TXT, or MD file to get started."
+                    : `No documents match "${query}".`}
                 </td>
               </tr>
             ) : null}
           </tbody>
         </table>
       </Panel>
+
+      <Modal
+        open={documentPendingDelete !== null}
+        onClose={() => setPendingDeleteId(null)}
+        title="Delete document"
+        description={
+          documentPendingDelete
+            ? `This removes "${documentPendingDelete.title}" and all of its chunks. This can't be undone.`
+            : undefined
+        }
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={() => setPendingDeleteId(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            isLoading={deleteMutation.isPending}
+            onClick={() => pendingDeleteId && deleteMutation.mutate(pendingDeleteId)}
+          >
+            Delete
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

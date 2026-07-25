@@ -12,7 +12,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from app.auth import AuthenticatedUser, get_current_user
 from app.config import get_settings
 from app.events import to_sse
+from app.ingestion import SUPPORTED_SOURCE_TYPES, DocumentIngestor, IngestRequest
 from app.logging_config import configure_logging, get_logger
 from app.orchestrator import PipelineOrchestrator
 
@@ -83,6 +84,51 @@ class HealthResponse(BaseModel):
 @app.get("/health", response_model=HealthResponse, tags=["system"])
 async def health() -> HealthResponse:
     return HealthResponse(status="ok", service="rag-engine", version=app.version)
+
+
+class IngestRequestBody(BaseModel):
+    document_id: str = Field(min_length=1)
+    source_type: str = Field(min_length=1)
+    file_url: str = Field(min_length=1)
+
+
+class IngestResponse(BaseModel):
+    document_id: str
+    status: str
+
+
+@app.post("/api/ingest", response_model=IngestResponse, status_code=202, tags=["ingestion"])
+async def ingest_document(
+    payload: IngestRequestBody,
+    background_tasks: BackgroundTasks,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> IngestResponse:
+    """Acknowledges an ingestion request and schedules chunk+embed as a background task.
+
+    No queue is used at MVP scope (blueprint §10): the caller (the Next.js
+    BFF) gets a fast ack here, and `DocumentIngestor.ingest` runs the heavy
+    work -- download, text extraction, chunking, embedding, and the
+    `document_chunks` writes -- after this request returns, updating the
+    document's `status` to `ready`/`failed` when it finishes.
+    """
+    if payload.source_type not in SUPPORTED_SOURCE_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"source_type must be one of {SUPPORTED_SOURCE_TYPES}",
+        )
+
+    ingestor = DocumentIngestor()
+    background_tasks.add_task(
+        ingestor.ingest,
+        IngestRequest(
+            document_id=payload.document_id,
+            user_id=user.user_id,
+            source_type=payload.source_type,
+            file_url=payload.file_url,
+        ),
+    )
+    logger.info("ingest.scheduled", document_id=payload.document_id, user_id=user.user_id)
+    return IngestResponse(document_id=payload.document_id, status="processing")
 
 
 class QueryRequest(BaseModel):
