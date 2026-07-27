@@ -17,7 +17,7 @@ Browser --HTTPS--> Next.js (apps/web, Vercel)
                       v
         Supabase Postgres + pgvector  <-- also used directly by Next.js for CRUD/RLS
                       |
-                  OpenAI API (embeddings + gpt-4o-mini streaming)
+                  Gemini API (embeddings + streaming; OpenAI optional fallback)
 ```
 
 | Layer | Choice |
@@ -27,7 +27,7 @@ Browser --HTTPS--> Next.js (apps/web, Vercel)
 | Database + vector store | Supabase Postgres with `pgvector` (no separate vector DB) |
 | Auth | Supabase Auth (JWT, verified independently by both Next.js and FastAPI) |
 | Cache / rate limiting | Upstash Redis (HTTP-based, serverless-friendly) |
-| LLM / embeddings | OpenAI `gpt-4o-mini` + `text-embedding-3-small`, behind a swappable `LLMProvider` interface |
+| LLM / embeddings | Gemini `gemini-3.5-flash` + `gemini-embedding-001` (1536 dims); OpenAI optional fallback; swappable `LLMProvider` / `EmbeddingProvider` |
 
 The SSE contract that ties the AI microservice to the browser (`pipeline.stage`, `pipeline.token`, `pipeline.done`, `pipeline.error`) and every shared data shape (`Document`, `DocumentChunk`, `Query`, `QueryPipelineEvent`, the `{ error: { code, message } }` API error shape) are defined once, as zod schemas, in [`packages/shared-types`](./packages/shared-types).
 
@@ -46,7 +46,7 @@ ragscope/
 │   ├── docker-compose.yml          # local Redis only; Supabase runs via `supabase start`
 │   └── supabase/migrations/        # SQL migrations applied to the Supabase Postgres instance
 ├── .github/PULL_REQUEST_TEMPLATE.md
-├── .env.example                    # every env var needed across web + rag-engine + supabase + upstash + openai
+├── .env.example                    # every env var needed across web + rag-engine + supabase + upstash + Gemini/OpenAI
 └── RAG_Workbench_Blueprint.md      # full architecture blueprint
 ```
 
@@ -56,7 +56,7 @@ ragscope/
 - Python 3.11+
 - Docker (for local Redis and for the Supabase CLI's local stack)
 - [Supabase CLI](https://supabase.com/docs/guides/cli) (`npm install -g supabase` or see their docs)
-- An OpenAI API key (optional for local mock fallbacks in rag-engine)
+- A Gemini API key (preferred) or OpenAI API key (optional fallback; mocks if neither is set)
 
 ## Running locally
 
@@ -103,7 +103,7 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-Runs on `http://localhost:8000`; health at `/health`. Missing `OPENAI_API_KEY` / `DATABASE_URL` fall back to mock providers.
+Runs on `http://localhost:8000`; health at `/health`. Missing `GEMINI_API_KEY` / `OPENAI_API_KEY` / `DATABASE_URL` fall back to mock providers.
 
 ### 5. `packages/shared-types`
 

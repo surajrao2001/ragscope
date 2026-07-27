@@ -12,6 +12,7 @@ Base branch: `develop` · Blueprint: `RAG_Workbench_Blueprint.md` · No `my-ui-l
 - [x] `feature/vector-retrieval`
 - [x] `feature/sse-streaming`
 - [x] `feature/pipeline-canvas`
+- [x] `feature/gemini-provider` — Gemini default for embeddings (`gemini-embedding-001` @ 1536) + streaming LLM (`gemini-3.5-flash`); OpenAI optional fallback; mock/fake when neither key is set
 
 ### Plan (`feature/pipeline-canvas`)
 1. [x] Audit canvas vs live store — extracted `buildNodes`/`buildEdges`/`statusOf` into `components/canvas/pipelineGraph.ts`; edges now flag `error` when either endpoint failed (brackets the break point), and the `end` terminal falls back to `connection === "error"` so it doesn't sit at "pending" forever when an upstream stage fails and `generate` never runs

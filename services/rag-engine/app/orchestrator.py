@@ -1,10 +1,11 @@
 """LLM provider interface + pipeline orchestration that emits SSE events.
 
 `LLMProvider` is deliberately provider-agnostic (blueprint section 11) so
-swapping in Groq/Gemini/a self-hosted model later is a config change, not a
-rewrite. `PipelineOrchestrator` wires embed -> retrieve -> assemble_context
--> generate together, wrapping each stage so a failure emits a typed
-`pipeline.error` event identifying exactly which stage broke (section 21).
+swapping providers is a config change, not a rewrite. Factory priority:
+Gemini → OpenAI → fake. `PipelineOrchestrator` wires embed -> retrieve ->
+assemble_context -> generate together, wrapping each stage so a failure
+emits a typed `pipeline.error` event identifying exactly which stage broke
+(section 21).
 """
 from __future__ import annotations
 
@@ -55,6 +56,29 @@ class LLMProvider(Protocol):
         ...
 
 
+class GeminiLLMProvider:
+    """Streams chat completions from Gemini (`gemini-3.5-flash` by default)."""
+
+    def __init__(self, api_key: str, model: str = "gemini-3.5-flash") -> None:
+        from app.http import create_genai_client
+
+        self._client = create_genai_client(api_key)
+        self._model = model
+
+    async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
+        from google.genai import types
+
+        stream = await self._client.aio.models.generate_content_stream(
+            model=self._model,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(system_instruction=system_prompt),
+        )
+        async for chunk in stream:
+            text = getattr(chunk, "text", None)
+            if text:
+                yield text
+
+
 class OpenAILLMProvider:
     """Streams chat completions from OpenAI's `gpt-4o-mini`."""
 
@@ -93,9 +117,13 @@ class FakeLLMProvider:
 
 
 def get_llm_provider() -> LLMProvider:
-    """Factory: OpenAI provider when `OPENAI_API_KEY` is configured, else a fake."""
+    """Factory: Gemini → OpenAI → fake, logging which provider is active."""
     settings = get_settings()
+    if settings.gemini_api_key:
+        logger.info("orchestrator.using_gemini_llm_provider", model=settings.gemini_llm_model)
+        return GeminiLLMProvider(api_key=settings.gemini_api_key, model=settings.gemini_llm_model)
     if settings.openai_api_key:
+        logger.info("orchestrator.using_openai_llm_provider", model=settings.llm_model)
         return OpenAILLMProvider(api_key=settings.openai_api_key, model=settings.llm_model)
     logger.warning("orchestrator.no_api_key_using_fake_llm_provider")
     return FakeLLMProvider()
