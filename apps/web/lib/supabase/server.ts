@@ -13,9 +13,9 @@ import { requireSupabaseEnv } from "./env";
  * on every request. Route Handlers and Server Actions *can* mutate cookies,
  * so the same helper works for both without special-casing callers.
  */
-export function createClient() {
+export async function createClient() {
   const { url, anonKey } = requireSupabaseEnv();
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   return createServerClient(url, anonKey, {
     cookies: {

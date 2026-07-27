@@ -39,7 +39,7 @@ export async function POST(request: Request) {
 
   let supabase;
   try {
-    supabase = createClient();
+    supabase = await createClient();
   } catch (error) {
     if (error instanceof SupabaseEnvError) {
       return apiError(error.code, error.message, 503);

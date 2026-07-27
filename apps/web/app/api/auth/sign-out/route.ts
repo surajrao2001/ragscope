@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   let supabase;
   try {
-    supabase = createClient();
+    supabase = await createClient();
   } catch (error) {
     if (error instanceof SupabaseEnvError) {
       return apiError(error.code, error.message, 503);

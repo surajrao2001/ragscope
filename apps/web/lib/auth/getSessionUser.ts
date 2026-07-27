@@ -12,7 +12,7 @@ import { SupabaseEnvError } from "@/lib/supabase/env";
 export async function getSessionUser(): Promise<User | null> {
   let supabase;
   try {
-    supabase = createClient();
+    supabase = await createClient();
   } catch (error) {
     if (error instanceof SupabaseEnvError) {
       return null;

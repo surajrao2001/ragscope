@@ -7,7 +7,9 @@ nothing sensitive is hard-coded or committed to the repo.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Any
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,8 +30,27 @@ class Settings(BaseSettings):
     # Postgres connection string for the Supabase project (pgvector-enabled).
     database_url: str | None = None
 
-    # Shared secret used to verify Supabase-issued JWTs (HS256).
+    # Project URL used to fetch JWKS for asymmetric JWT verification
+    # (ES256/RS256). Required for new Supabase projects that no longer
+    # issue HS256 tokens with the legacy shared secret.
+    supabase_url: str | None = None
+
+    # Optional legacy shared secret (HS256). Kept for older projects and
+    # the local test suite; prefer SUPABASE_URL + JWKS in production.
     supabase_jwt_secret: str | None = None
+
+    @field_validator(
+        "openai_api_key",
+        "database_url",
+        "supabase_url",
+        "supabase_jwt_secret",
+        mode="before",
+    )
+    @classmethod
+    def empty_str_to_none(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:
