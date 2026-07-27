@@ -46,7 +46,7 @@ describe("applyPipelineEvent", () => {
       data: { stage: "assemble_context", status: "success", latency_ms: 10, low_confidence: true },
     };
     applyPipelineEvent(store, event);
-    expect(store.setStage).toHaveBeenNthCalledWith(1, "assemble_context", "success", 10);
+    expect(store.setStage).toHaveBeenNthCalledWith(1, "assemble_context", "success", 10, true);
     expect(store.setStage).toHaveBeenNthCalledWith(2, "generate", "success", 0);
   });
 
@@ -57,6 +57,7 @@ describe("applyPipelineEvent", () => {
     };
     applyPipelineEvent(store, event);
     expect(store.setStage).toHaveBeenCalledTimes(1);
+    expect(store.setStage).toHaveBeenCalledWith("assemble_context", "success", 10, false);
   });
 
   it("maps pipeline.token to appendToken", () => {

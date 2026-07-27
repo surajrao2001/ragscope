@@ -15,6 +15,8 @@ export const PIPELINE_STAGES: WorkbenchStage[] = [
 export interface StageState {
   status: PipelineStatus;
   latencyMs?: number;
+  /** Set on `assemble_context` when retrieval confidence is below threshold (blueprint §21). */
+  lowConfidence?: boolean;
 }
 
 export type ConnectionState = "idle" | "connecting" | "streaming" | "done" | "error";
@@ -27,7 +29,12 @@ interface PipelineStoreState {
   errorMessage: string | null;
 
   setConnection: (state: ConnectionState) => void;
-  setStage: (stage: WorkbenchStage, status: PipelineStatus, latencyMs?: number) => void;
+  setStage: (
+    stage: WorkbenchStage,
+    status: PipelineStatus,
+    latencyMs?: number,
+    lowConfidence?: boolean
+  ) => void;
   setChunks: (chunks: RetrievedChunk[]) => void;
   appendToken: (token: string) => void;
   setError: (stage: WorkbenchStage, message: string) => void;
@@ -58,11 +65,15 @@ export const usePipelineStore = create<PipelineStoreState>((set) => ({
 
   setConnection: (connection) => set({ connection }),
 
-  setStage: (stage, status, latencyMs) =>
+  setStage: (stage, status, latencyMs, lowConfidence) =>
     set((state) => ({
       stages: {
         ...state.stages,
-        [stage]: { status, latencyMs: latencyMs ?? state.stages[stage].latencyMs },
+        [stage]: {
+          status,
+          latencyMs: latencyMs ?? state.stages[stage].latencyMs,
+          lowConfidence: lowConfidence ?? state.stages[stage].lowConfidence,
+        },
       },
     })),
 

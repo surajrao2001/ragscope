@@ -14,7 +14,12 @@ import type { ConnectionState } from "@/lib/store/pipelineStore";
  */
 export interface PipelineStoreActions {
   setConnection: (state: ConnectionState) => void;
-  setStage: (stage: WorkbenchStage, status: "pending" | "active" | "success" | "error", latencyMs?: number) => void;
+  setStage: (
+    stage: WorkbenchStage,
+    status: "pending" | "active" | "success" | "error",
+    latencyMs?: number,
+    lowConfidence?: boolean
+  ) => void;
   setChunks: (chunks: RetrievedChunk[]) => void;
   appendToken: (token: string) => void;
   setError: (stage: WorkbenchStage, message: string) => void;
@@ -38,7 +43,14 @@ export function applyPipelineEvent(store: PipelineStoreActions, event: PipelineS
     case "pipeline.stage": {
       const { status, latency_ms, chunks, low_confidence } = event.data;
       const stage = toWorkbenchStage(event.data.stage);
-      store.setStage(stage, status, latency_ms);
+      // `low_confidence` is only ever present on the `assemble_context`
+      // success event; omit the 4th arg otherwise so callers that only
+      // asserted on `(stage, status, latencyMs)` aren't affected.
+      if (low_confidence === undefined) {
+        store.setStage(stage, status, latency_ms);
+      } else {
+        store.setStage(stage, status, latency_ms, low_confidence);
+      }
       if (chunks) {
         store.setChunks(chunks);
       }

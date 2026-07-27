@@ -233,6 +233,13 @@ body {
   stroke-width: 1.5px;
 }
 
+.pipeline-edge-error {
+  stroke: var(--color-status-error);
+  stroke-width: 2px;
+  stroke-dasharray: 4 4;
+  filter: drop-shadow(0 0 6px rgb(242 89 107 / 45%));
+}
+
 .text-balance {
   text-wrap: balance;
 }
