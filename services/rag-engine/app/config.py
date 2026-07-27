@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     # the local test suite; prefer SUPABASE_URL + JWKS in production.
     supabase_jwt_secret: str | None = None
 
+    # Minimum cosine-similarity score (1 - cosine distance, in [-1, 1]) a
+    # retrieved chunk must clear to be treated as usable context (blueprint
+    # section 12/21). Below this, retrieval is flagged low-confidence rather
+    # than silently handed to the LLM as context.
+    retrieval_min_score: float = 0.5
+
+    # Approximate max context tokens (chars/4 heuristic, matching chunking.py)
+    # assembled into a single prompt before the lowest-scored chunks are
+    # dropped to fit the budget (blueprint section 12).
+    max_context_tokens: int = 3000
+
     @field_validator(
         "openai_api_key",
         "database_url",
