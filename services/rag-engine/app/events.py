@@ -45,6 +45,7 @@ class RetrievedChunkPayload(BaseModel):
     chunk_index: int
     content: str
     score: float
+    document_title: str | None = None
 
 
 class PipelineStageEvent(BaseModel):
@@ -53,6 +54,10 @@ class PipelineStageEvent(BaseModel):
     status: StageStatus
     latency_ms: int | None = None
     chunks: list[RetrievedChunkPayload] | None = None
+    # Set on the `assemble_context` stage's success event when no retrieved
+    # chunk clears `RETRIEVAL_MIN_SCORE` -- a distinct state (blueprint
+    # section 21), not a generic pipeline.error.
+    low_confidence: bool | None = None
 
 
 class PipelineTokenEvent(BaseModel):

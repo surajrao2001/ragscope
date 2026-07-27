@@ -22,7 +22,13 @@ def test_pipeline_stage_event_matches_blueprint_contract() -> None:
     assert frame.startswith("event: pipeline.stage\n")
     data_line = frame.splitlines()[1]
     payload = json.loads(data_line.removeprefix("data: "))
-    assert payload == {"stage": "retrieve", "status": "active", "latency_ms": None, "chunks": None}
+    assert payload == {
+        "stage": "retrieve",
+        "status": "active",
+        "latency_ms": None,
+        "chunks": None,
+        "low_confidence": None,
+    }
 
 
 def test_pipeline_stage_event_with_chunks_and_latency() -> None:
@@ -41,7 +47,14 @@ def test_pipeline_stage_event_with_chunks_and_latency() -> None:
 
     assert payload["latency_ms"] == 142
     assert payload["chunks"] == [
-        {"chunk_id": "c1", "document_id": "d1", "chunk_index": 0, "content": "hello", "score": 0.91}
+        {
+            "chunk_id": "c1",
+            "document_id": "d1",
+            "chunk_index": 0,
+            "content": "hello",
+            "score": 0.91,
+            "document_title": None,
+        }
     ]
 
 

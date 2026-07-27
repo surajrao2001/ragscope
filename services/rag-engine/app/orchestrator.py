@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator
 from typing import Protocol, runtime_checkable
 
 from app.config import get_settings
+from app.context import assemble_context
 from app.embeddings import EmbeddingProvider, get_embedding_provider
 from app.events import (
     AnyPipelineEvent,
@@ -35,6 +36,12 @@ SYSTEM_PROMPT = (
     "context chunks and cite the chunk index for each claim you make. If the "
     "context does not contain enough information to answer confidently, say "
     "you don't know instead of guessing."
+)
+
+LOW_CONFIDENCE_MESSAGE = (
+    "I don't have enough confident information in your documents to answer "
+    "that. Try rephrasing the question, or check that the relevant document "
+    "has finished processing."
 )
 
 DEFAULT_TOP_K = 5
@@ -94,10 +101,6 @@ def get_llm_provider() -> LLMProvider:
     return FakeLLMProvider()
 
 
-def _assemble_context(chunks: list[RetrievedChunk]) -> str:
-    return "\n\n".join(f"[chunk {chunk.chunk_index}] {chunk.content}" for chunk in chunks)
-
-
 def _elapsed_ms(start: float) -> int:
     return int((time.perf_counter() - start) * 1000)
 
@@ -125,10 +128,12 @@ class PipelineOrchestrator:
     async def run(
         self,
         prompt: str,
+        user_id: str,
         query_id: str | None = None,
         document_id: str | None = None,
     ) -> AsyncIterator[AnyPipelineEvent]:
         query_id = query_id or str(uuid.uuid4())
+        settings = get_settings()
         pipeline_start = time.perf_counter()
 
         query_embedding = None
@@ -150,7 +155,9 @@ class PipelineOrchestrator:
             yield event
         try:
             stage_start = time.perf_counter()
-            chunks = await self._retriever.top_k(query_embedding, k=self._top_k, document_id=document_id)
+            chunks = await self._retriever.top_k(
+                query_embedding, user_id=user_id, k=self._top_k, document_id=document_id
+            )
         except Exception as exc:  # noqa: BLE001
             logger.exception("pipeline.retrieve_failed", query_id=query_id)
             yield PipelineErrorEvent(stage=PipelineStage.RETRIEVE, message=str(exc))
@@ -166,6 +173,7 @@ class PipelineOrchestrator:
                     chunk_index=chunk.chunk_index,
                     content=chunk.content,
                     score=chunk.score,
+                    document_title=chunk.document_title,
                 )
                 for chunk in chunks
             ],
@@ -175,8 +183,10 @@ class PipelineOrchestrator:
             yield event
         try:
             stage_start = time.perf_counter()
-            context = _assemble_context(chunks)
-            user_prompt = f"Context:\n{context}\n\nQuestion: {prompt}"
+            context_result = assemble_context(
+                chunks, settings.retrieval_min_score, settings.max_context_tokens
+            )
+            user_prompt = f"Context:\n{context_result.context}\n\nQuestion: {prompt}"
         except Exception as exc:  # noqa: BLE001
             logger.exception("pipeline.assemble_context_failed", query_id=query_id)
             yield PipelineErrorEvent(stage=PipelineStage.ASSEMBLE_CONTEXT, message=str(exc))
@@ -185,7 +195,18 @@ class PipelineOrchestrator:
             stage=PipelineStage.ASSEMBLE_CONTEXT,
             status=StageStatus.SUCCESS,
             latency_ms=_elapsed_ms(stage_start),
+            low_confidence=context_result.low_confidence,
         )
+
+        if context_result.low_confidence:
+            # Distinct, explained state (blueprint section 21): no chunk
+            # cleared the confidence threshold, so skip the LLM call
+            # entirely rather than risk a hallucinated answer or a generic
+            # failure.
+            logger.info("pipeline.low_confidence", query_id=query_id, chunk_count=len(chunks))
+            yield PipelineTokenEvent(token=LOW_CONFIDENCE_MESSAGE)
+            yield PipelineDoneEvent(query_id=query_id, total_latency_ms=_elapsed_ms(pipeline_start))
+            return
 
         async for event in self._run_stage(PipelineStage.GENERATE):
             yield event
