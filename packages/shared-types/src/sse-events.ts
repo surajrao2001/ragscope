@@ -25,6 +25,11 @@ export const PipelineStageEventDataSchema = z.object({
   status: PipelineEventStatusSchema,
   latency_ms: z.number().int().nonnegative().optional(),
   chunks: z.array(RetrievedChunkSchema).optional(),
+  // Set on the `assemble_context` stage's success event when no retrieved
+  // chunk clears `RETRIEVAL_MIN_SCORE` (mirrors `PipelineStageEvent.
+  // low_confidence` in `services/rag-engine/app/events.py`) — a distinct
+  // state (blueprint §21), not a generic `pipeline.error`.
+  low_confidence: z.boolean().optional(),
 });
 export type PipelineStageEventData = z.infer<typeof PipelineStageEventDataSchema>;
 

@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PipelineSSEEvent } from "@ragscope/shared-types";
+import { applyPipelineEvent, type PipelineStoreActions } from "@/lib/query/applyPipelineEvent";
+
+function fakeStore() {
+  return {
+    setConnection: vi.fn<PipelineStoreActions["setConnection"]>(),
+    setStage: vi.fn<PipelineStoreActions["setStage"]>(),
+    setChunks: vi.fn<PipelineStoreActions["setChunks"]>(),
+    appendToken: vi.fn<PipelineStoreActions["appendToken"]>(),
+    setError: vi.fn<PipelineStoreActions["setError"]>(),
+  };
+}
+
+describe("applyPipelineEvent", () => {
+  let store: ReturnType<typeof fakeStore>;
+
+  beforeEach(() => {
+    store = fakeStore();
+  });
+
+  it("maps pipeline.stage to setStage", () => {
+    const event: PipelineSSEEvent = {
+      event: "pipeline.stage",
+      data: { stage: "retrieve", status: "active" },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setStage).toHaveBeenCalledWith("retrieve", "active", undefined);
+    expect(store.setChunks).not.toHaveBeenCalled();
+  });
+
+  it("passes latency_ms and dispatches chunks when a retrieve stage succeeds", () => {
+    const chunk = { chunk_id: "c1", document_id: "d1", chunk_index: 0, content: "hello", score: 0.9 };
+    const event: PipelineSSEEvent = {
+      event: "pipeline.stage",
+      data: { stage: "retrieve", status: "success", latency_ms: 142, chunks: [chunk] },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setStage).toHaveBeenCalledWith("retrieve", "success", 142);
+    expect(store.setChunks).toHaveBeenCalledWith([chunk]);
+  });
+
+  it("synthesizes a generate=success transition when assemble_context reports low confidence", () => {
+    const event: PipelineSSEEvent = {
+      event: "pipeline.stage",
+      data: { stage: "assemble_context", status: "success", latency_ms: 10, low_confidence: true },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setStage).toHaveBeenNthCalledWith(1, "assemble_context", "success", 10);
+    expect(store.setStage).toHaveBeenNthCalledWith(2, "generate", "success", 0);
+  });
+
+  it("does not synthesize a generate transition when confidence is fine", () => {
+    const event: PipelineSSEEvent = {
+      event: "pipeline.stage",
+      data: { stage: "assemble_context", status: "success", latency_ms: 10, low_confidence: false },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setStage).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps pipeline.token to appendToken", () => {
+    const event: PipelineSSEEvent = { event: "pipeline.token", data: { token: "The" } };
+    applyPipelineEvent(store, event);
+    expect(store.appendToken).toHaveBeenCalledWith("The");
+  });
+
+  it("maps pipeline.done to setConnection('done')", () => {
+    const event: PipelineSSEEvent = {
+      event: "pipeline.done",
+      data: { query_id: "11111111-1111-1111-1111-111111111111", total_latency_ms: 1830 },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setConnection).toHaveBeenCalledWith("done");
+  });
+
+  it("maps pipeline.error to setError, keyed by the failing stage", () => {
+    const event: PipelineSSEEvent = {
+      event: "pipeline.error",
+      data: { stage: "generate", message: "LLM provider unavailable" },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setError).toHaveBeenCalledWith("generate", "LLM provider unavailable");
+  });
+
+  it("falls back pipeline.error stages outside the live canvas (done/error) to 'generate'", () => {
+    const event: PipelineSSEEvent = {
+      event: "pipeline.error",
+      data: { stage: "error", message: "unexpected" },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setError).toHaveBeenCalledWith("generate", "unexpected");
+  });
+});
