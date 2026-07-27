@@ -24,6 +24,14 @@ describe("usePipelineStore", () => {
     expect(retrieve.latencyMs).toBe(142);
   });
 
+  it("records a stage's low-confidence flag and preserves it across latency-only updates", () => {
+    usePipelineStore.getState().setStage("assemble_context", "success", 10, true);
+    expect(usePipelineStore.getState().stages.assemble_context.lowConfidence).toBe(true);
+
+    usePipelineStore.getState().setStage("assemble_context", "success", 12);
+    expect(usePipelineStore.getState().stages.assemble_context.lowConfidence).toBe(true);
+  });
+
   it("appends streamed tokens in order", () => {
     const { appendToken } = usePipelineStore.getState();
     appendToken("The ");
