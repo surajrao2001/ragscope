@@ -27,7 +27,7 @@ Browser --HTTPS--> Next.js (apps/web, Vercel)
 | Database + vector store | Supabase Postgres with `pgvector` (no separate vector DB) |
 | Auth | Supabase Auth (JWT, verified independently by both Next.js and FastAPI) |
 | Cache / rate limiting | Upstash Redis (HTTP-based, serverless-friendly) |
-| LLM / embeddings | Gemini `gemini-2.5-flash` + `gemini-embedding-001` (1536 dims); OpenAI optional fallback; swappable `LLMProvider` / `EmbeddingProvider` |
+| LLM / embeddings | Gemini `gemini-3.5-flash` + `gemini-embedding-001` (1536 dims); OpenAI optional fallback; swappable `LLMProvider` / `EmbeddingProvider` |
 
 The SSE contract that ties the AI microservice to the browser (`pipeline.stage`, `pipeline.token`, `pipeline.done`, `pipeline.error`) and every shared data shape (`Document`, `DocumentChunk`, `Query`, `QueryPipelineEvent`, the `{ error: { code, message } }` API error shape) are defined once, as zod schemas, in [`packages/shared-types`](./packages/shared-types).
 

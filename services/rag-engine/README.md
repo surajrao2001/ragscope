@@ -24,9 +24,9 @@ Priority for both embeddings and chat: **Gemini → OpenAI → mock/fake**.
 
 | Env var | Role |
 |---|---|
-| `GEMINI_API_KEY` | Preferred. Embeddings via `gemini-embedding-001` (1536 dims, matches pgvector) + streaming chat via `gemini-2.5-flash` |
+| `GEMINI_API_KEY` | Preferred. Embeddings via `gemini-embedding-001` (1536 dims, matches pgvector) + streaming chat via `gemini-3.5-flash` |
 | `GEMINI_EMBEDDING_MODEL` | Optional override (default `gemini-embedding-001`) |
-| `GEMINI_LLM_MODEL` | Optional override (default `gemini-2.5-flash`) |
+| `GEMINI_LLM_MODEL` | Optional override (default `gemini-3.5-flash`) |
 | `OPENAI_API_KEY` | Fallback when Gemini is unset (`text-embedding-3-small` + `gpt-4o-mini`) |
 
 Vectors stay at **1536 dimensions** (`output_dimensionality=1536` on Gemini); no schema migration is required. If you previously ingested with a different embedding model/space, re-upload documents so chunks are re-embedded.

@@ -158,12 +158,12 @@ async def test_gemini_llm_streams_text_chunks() -> None:
     mock_client.aio.models = mock_aio_models
 
     with patch("google.genai.Client", return_value=mock_client):
-        provider = GeminiLLMProvider(api_key="fake", model="gemini-2.5-flash")
+        provider = GeminiLLMProvider(api_key="fake", model="gemini-3.5-flash")
 
     tokens = [token async for token in provider.stream_completion("sys", "user prompt")]
     assert tokens == ["Hello ", "world"]
 
     call_kwargs = mock_aio_models.generate_content_stream.await_args.kwargs
-    assert call_kwargs["model"] == "gemini-2.5-flash"
+    assert call_kwargs["model"] == "gemini-3.5-flash"
     assert call_kwargs["contents"] == "user prompt"
     assert call_kwargs["config"].system_instruction == "sys"

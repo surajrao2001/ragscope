@@ -52,9 +52,9 @@ class GeminiEmbeddingProvider:
         model: str = "gemini-embedding-001",
         dimensions: int = EMBEDDING_DIMENSIONS,
     ) -> None:
-        from google import genai
+        from app.http import create_genai_client
 
-        self._client = genai.Client(api_key=api_key)
+        self._client = create_genai_client(api_key)
         self._model = model
         self._dimensions = dimensions
 

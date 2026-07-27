@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     # optional fallback when GEMINI_API_KEY is unset but OPENAI_API_KEY is set.
     gemini_api_key: str | None = None
     gemini_embedding_model: str = "gemini-embedding-001"
-    gemini_llm_model: str = "gemini-2.5-flash"
+    gemini_llm_model: str = "gemini-3.5-flash"
 
     openai_api_key: str | None = None
     embedding_model: str = "text-embedding-3-small"

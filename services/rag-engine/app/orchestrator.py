@@ -57,12 +57,12 @@ class LLMProvider(Protocol):
 
 
 class GeminiLLMProvider:
-    """Streams chat completions from Gemini (`gemini-2.5-flash` by default)."""
+    """Streams chat completions from Gemini (`gemini-3.5-flash` by default)."""
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash") -> None:
-        from google import genai
+    def __init__(self, api_key: str, model: str = "gemini-3.5-flash") -> None:
+        from app.http import create_genai_client
 
-        self._client = genai.Client(api_key=api_key)
+        self._client = create_genai_client(api_key)
         self._model = model
 
     async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
