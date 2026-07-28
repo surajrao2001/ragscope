@@ -98,5 +98,5 @@ def to_sse(event: AnyPipelineEvent) -> str:
     Produces a frame of the form:
         event: <name>\\ndata: <json>\\n\\n
     """
-    payload = event.model_dump(mode="json", exclude={"event"})
+    payload = event.model_dump(mode="json", exclude={"event"}, exclude_none=True)
     return f"event: {event.event}\ndata: {json.dumps(payload)}\n\n"

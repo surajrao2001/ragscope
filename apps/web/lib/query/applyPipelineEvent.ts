@@ -55,10 +55,11 @@ export function applyPipelineEvent(store: PipelineStoreActions, event: PipelineS
         top_k,
       } = event.data;
       const stage = toWorkbenchStage(event.data.stage);
-      if (low_confidence === undefined) {
-        store.setStage(stage, status, latency_ms);
+      const latency = latency_ms ?? undefined;
+      if (low_confidence == null) {
+        store.setStage(stage, status, latency);
       } else {
-        store.setStage(stage, status, latency_ms, low_confidence);
+        store.setStage(stage, status, latency, low_confidence);
       }
       if (chunks) {
         store.setChunks(chunks);
@@ -66,17 +67,17 @@ export function applyPipelineEvent(store: PipelineStoreActions, event: PipelineS
       if (
         stage === "assemble_context" &&
         status === "success" &&
-        (context !== undefined ||
-          assembled_context_tokens !== undefined ||
-          system_prompt !== undefined)
+        (context != null ||
+          assembled_context_tokens != null ||
+          system_prompt != null)
       ) {
         store.setAssembled({
           context: context ?? "",
           assembledContextTokens: assembled_context_tokens ?? 0,
           systemPrompt: system_prompt ?? "",
-          retrievalMinScore: retrieval_min_score,
-          maxContextTokens: max_context_tokens,
-          topK: top_k,
+          retrievalMinScore: retrieval_min_score ?? undefined,
+          maxContextTokens: max_context_tokens ?? undefined,
+          topK: top_k ?? undefined,
         });
       }
       // Orchestrator skips `generate` when confidence is too low (blueprint §21).
