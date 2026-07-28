@@ -15,6 +15,13 @@ export default defineConfig({
     pool: "forks",
     fileParallelism: false,
     maxWorkers: 1,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "text-summary"],
+      include: ["lib/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
+      exclude: ["**/*.d.ts", "**/node_modules/**", "**/.next/**"],
+      // No hard thresholds yet — CI collects coverage without failing the build.
+    },
   },
   resolve: {
     alias: {

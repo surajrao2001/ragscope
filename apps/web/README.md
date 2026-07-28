@@ -55,6 +55,7 @@ Open [http://localhost:3000](http://localhost:3000). Try:
 | `npm run lint` | ESLint (`next/core-web-vitals`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run test` | Run the Vitest suite once |
+| `npm run test:coverage` | Vitest once with `@vitest/coverage-v8` (no hard thresholds) |
 | `npm run test:watch` | Vitest in watch mode |
 
 ## Environment variables

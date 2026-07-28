@@ -89,3 +89,47 @@ def test_retrieve_rejects_top_k_out_of_bounds() -> None:
         app.dependency_overrides.pop(get_current_user, None)
 
     assert response.status_code == 422
+
+
+def test_retrieve_forwards_document_id_to_retriever() -> None:
+    calls: list[dict[str, object]] = []
+
+    class SpyRetriever(FakeRetriever):
+        async def top_k(self, query_embedding, user_id, k=5, document_id=None):
+            calls.append(
+                {
+                    "user_id": user_id,
+                    "k": k,
+                    "document_id": document_id,
+                }
+            )
+            return await super().top_k(query_embedding, user_id, k=k, document_id=document_id)
+
+    app.dependency_overrides[get_current_user] = _override_current_user
+    try:
+        with patch("app.main.get_retriever", return_value=SpyRetriever(fixed_results=[])):
+            response = client.post(
+                "/api/retrieve",
+                json={"prompt": "refunds", "top_k": 2, "document_id": "doc-42"},
+            )
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    assert response.status_code == 200
+    assert calls == [{"user_id": "user-1", "k": 2, "document_id": "doc-42"}]
+
+
+def test_retrieve_returns_502_when_retriever_raises() -> None:
+    class ExplodingRetriever:
+        async def top_k(self, query_embedding, user_id, k=5, document_id=None):
+            raise RuntimeError("db unavailable")
+
+    app.dependency_overrides[get_current_user] = _override_current_user
+    try:
+        with patch("app.main.get_retriever", return_value=ExplodingRetriever()):
+            response = client.post("/api/retrieve", json={"prompt": "refunds"})
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    assert response.status_code == 502
+    assert "Retrieval failed" in response.json()["detail"]
