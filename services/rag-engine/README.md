@@ -80,3 +80,39 @@ docker run --env-file .env -p 8000:8000 rag-engine
 
 The `Dockerfile` reads `$PORT` at runtime (defaulting to `8000`), matching
 how Render injects the port for web services.
+
+## Render deployment
+
+Deploy this service to Render as a **Docker Web Service** with the root directory set to:
+
+```text
+services/rag-engine
+```
+
+The checked-in `Dockerfile` is already compatible with Render:
+
+- it installs from `requirements.txt`
+- starts `uvicorn app.main:app`
+- binds to `0.0.0.0`
+- reads Render's injected `$PORT`
+
+### Recommended production env vars
+
+| Var | Required | Purpose |
+|---|---|---|
+| `ENVIRONMENT` | Yes | Set to `production` |
+| `LOG_LEVEL` | Yes | Usually `INFO` |
+| `CORS_ORIGINS` | Yes | Comma-separated list of allowed browser origins; include your Vercel app URL |
+| `GEMINI_API_KEY` | Yes for real AI behavior | Enables Gemini embeddings + streaming generation |
+| `DATABASE_URL` | Yes for real retrieval/ingestion | Use the **Supabase transaction pooler** connection string |
+| `SUPABASE_URL` | Yes | Used for JWKS-based JWT verification with Supabase Auth |
+| `SUPABASE_JWT_SECRET` | Optional | Only for older legacy-secret Supabase projects |
+| `RETRIEVAL_MIN_SCORE` | Optional | Default `0.5` |
+| `MAX_CONTEXT_TOKENS` | Optional | Default `3000` |
+| `OPENAI_API_KEY` | Optional | Fallback only when Gemini is unset |
+
+Notes:
+
+- Use Supabase's **transaction pooler** string for `DATABASE_URL`, not a local/dev URL copied from `supabase start`
+- `CORS_ORIGINS` must include the final hosted web origin, for example `https://your-app.vercel.app`
+- Render free-tier services can **cold start** after idle periods, so the first authenticated query or ingestion request may be slower than local development
