@@ -29,8 +29,7 @@ export async function runPipelineStream({
   signal,
 }: RunPipelineStreamParams): Promise<void> {
   const store = usePipelineStore.getState();
-  store.reset();
-  store.setConnection("connecting");
+  store.beginRun("live", prompt);
 
   let response: Response;
   try {

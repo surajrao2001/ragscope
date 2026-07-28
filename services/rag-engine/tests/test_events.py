@@ -28,6 +28,12 @@ def test_pipeline_stage_event_matches_blueprint_contract() -> None:
         "latency_ms": None,
         "chunks": None,
         "low_confidence": None,
+        "context": None,
+        "assembled_context_tokens": None,
+        "system_prompt": None,
+        "retrieval_min_score": None,
+        "max_context_tokens": None,
+        "top_k": None,
     }
 
 

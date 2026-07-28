@@ -7,6 +7,8 @@ function fakeStore() {
     setConnection: vi.fn<PipelineStoreActions["setConnection"]>(),
     setStage: vi.fn<PipelineStoreActions["setStage"]>(),
     setChunks: vi.fn<PipelineStoreActions["setChunks"]>(),
+    setAssembled: vi.fn<PipelineStoreActions["setAssembled"]>(),
+    setQueryMeta: vi.fn<PipelineStoreActions["setQueryMeta"]>(),
     appendToken: vi.fn<PipelineStoreActions["appendToken"]>(),
     setError: vi.fn<PipelineStoreActions["setError"]>(),
   };
@@ -40,6 +42,33 @@ describe("applyPipelineEvent", () => {
     expect(store.setChunks).toHaveBeenCalledWith([chunk]);
   });
 
+  it("stores assembled context payload from assemble_context success", () => {
+    const event: PipelineSSEEvent = {
+      event: "pipeline.stage",
+      data: {
+        stage: "assemble_context",
+        status: "success",
+        latency_ms: 10,
+        low_confidence: false,
+        context: "[chunk 0 | doc] hello",
+        assembled_context_tokens: 12,
+        system_prompt: "Answer only from context.",
+        retrieval_min_score: 0.5,
+        max_context_tokens: 3000,
+        top_k: 5,
+      },
+    };
+    applyPipelineEvent(store, event);
+    expect(store.setAssembled).toHaveBeenCalledWith({
+      context: "[chunk 0 | doc] hello",
+      assembledContextTokens: 12,
+      systemPrompt: "Answer only from context.",
+      retrievalMinScore: 0.5,
+      maxContextTokens: 3000,
+      topK: 5,
+    });
+  });
+
   it("synthesizes a generate=success transition when assemble_context reports low confidence", () => {
     const event: PipelineSSEEvent = {
       event: "pipeline.stage",
@@ -66,12 +95,13 @@ describe("applyPipelineEvent", () => {
     expect(store.appendToken).toHaveBeenCalledWith("The");
   });
 
-  it("maps pipeline.done to setConnection('done')", () => {
+  it("maps pipeline.done to setQueryMeta + setConnection('done')", () => {
     const event: PipelineSSEEvent = {
       event: "pipeline.done",
       data: { query_id: "11111111-1111-1111-1111-111111111111", total_latency_ms: 1830 },
     };
     applyPipelineEvent(store, event);
+    expect(store.setQueryMeta).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111", 1830);
     expect(store.setConnection).toHaveBeenCalledWith("done");
   });
 

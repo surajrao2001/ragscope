@@ -30,6 +30,14 @@ export const PipelineStageEventDataSchema = z.object({
   // low_confidence` in `services/rag-engine/app/events.py`) — a distinct
   // state (blueprint §21), not a generic `pipeline.error`.
   low_confidence: z.boolean().optional(),
+  // Assembled prompt context for the Monaco inspector (blueprint §8/§12).
+  // Present on `assemble_context` success; omitted on other stages.
+  context: z.string().optional(),
+  assembled_context_tokens: z.number().int().nonnegative().optional(),
+  system_prompt: z.string().optional(),
+  retrieval_min_score: z.number().optional(),
+  max_context_tokens: z.number().int().positive().optional(),
+  top_k: z.number().int().positive().optional(),
 });
 export type PipelineStageEventData = z.infer<typeof PipelineStageEventDataSchema>;
 

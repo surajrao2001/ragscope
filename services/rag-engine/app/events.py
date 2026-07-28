@@ -58,6 +58,14 @@ class PipelineStageEvent(BaseModel):
     # chunk clears `RETRIEVAL_MIN_SCORE` -- a distinct state (blueprint
     # section 21), not a generic pipeline.error.
     low_confidence: bool | None = None
+    # Populated on `assemble_context` success so the Monaco context inspector
+    # can show the exact prompt context the LLM would see (blueprint §8/§12).
+    context: str | None = None
+    assembled_context_tokens: int | None = None
+    system_prompt: str | None = None
+    retrieval_min_score: float | None = None
+    max_context_tokens: int | None = None
+    top_k: int | None = None
 
 
 class PipelineTokenEvent(BaseModel):

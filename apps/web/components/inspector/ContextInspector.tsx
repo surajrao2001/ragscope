@@ -4,7 +4,10 @@ import dynamic from "next/dynamic";
 import { useMemo } from "react";
 import { usePipelineStore } from "@/lib/store/pipelineStore";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { mockContextPayload } from "@/lib/mock/pipeline";
+import {
+  buildAssembledPromptView,
+  buildInspectorPayload,
+} from "@/lib/inspector/buildInspectorPayload";
 import { cn } from "@/lib/utils/cn";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
@@ -17,34 +20,63 @@ const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
 });
 
 export function ContextInspector() {
-  const chunks = usePipelineStore((state) => state.chunks);
   const connection = usePipelineStore((state) => state.connection);
+  const mode = usePipelineStore((state) => state.mode);
+  const prompt = usePipelineStore((state) => state.prompt);
+  const queryId = usePipelineStore((state) => state.queryId);
+  const totalLatencyMs = usePipelineStore((state) => state.totalLatencyMs);
+  const chunks = usePipelineStore((state) => state.chunks);
+  const assembled = usePipelineStore((state) => state.assembled);
+  const stages = usePipelineStore((state) => state.stages);
+  const errorMessage = usePipelineStore((state) => state.errorMessage);
 
-  const payload = useMemo(() => {
-    if (chunks.length > 0) {
-      return {
-        ...mockContextPayload,
-        chunks: chunks.map((chunk) => ({
-          chunk_id: chunk.chunk_id,
-          document_id: chunk.document_id,
-          document_title: chunk.document_title,
-          chunk_index: chunk.chunk_index,
-          score: chunk.score,
-          content: chunk.content,
-        })),
-      };
-    }
-    return mockContextPayload;
-  }, [chunks]);
+  const payload = useMemo(
+    () =>
+      buildInspectorPayload({
+        mode,
+        connection,
+        prompt,
+        queryId,
+        totalLatencyMs,
+        chunks,
+        assembled,
+        stages,
+        errorMessage,
+      }),
+    [
+      mode,
+      connection,
+      prompt,
+      queryId,
+      totalLatencyMs,
+      chunks,
+      assembled,
+      stages,
+      errorMessage,
+    ]
+  );
 
-  const displayedChunks = chunks.length > 0 ? chunks : mockContextPayload.chunks;
+  const promptView = useMemo(
+    () => buildAssembledPromptView({ prompt, assembled }),
+    [prompt, assembled]
+  );
+
+  const lowConfidence = stages.assemble_context.lowConfidence === true;
+  const hasRun = mode !== "idle" || chunks.length > 0 || assembled !== null;
 
   return (
     <Tabs defaultValue="json" className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-border-subtle px-4 py-2.5">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-          context inspector
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
+            context inspector
+          </span>
+          {lowConfidence ? (
+            <span className="rounded border border-status-error/40 bg-status-error/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-status-error">
+              low confidence
+            </span>
+          ) : null}
+        </div>
         <TabsList>
           <TabsTrigger value="json">JSON</TabsTrigger>
           <TabsTrigger value="chunks">Chunks</TabsTrigger>
@@ -53,62 +85,83 @@ export function ContextInspector() {
       </div>
 
       <TabsContent value="json" className="min-h-0 flex-1">
-        <MonacoEditor
-          height="100%"
-          language="json"
-          theme="vs-dark"
-          value={JSON.stringify(payload, null, 2)}
-          options={{
-            readOnly: true,
-            minimap: { enabled: false },
-            fontFamily: "var(--font-jetbrains-mono), monospace",
-            fontSize: 12.5,
-            lineNumbers: "on",
-            scrollBeyondLastLine: false,
-            renderLineHighlight: "none",
-            padding: { top: 12 },
-          }}
-        />
+        {!hasRun ? (
+          <EmptyState message="awaiting query — run a live query or the demo to populate the inspector." />
+        ) : (
+          <MonacoEditor
+            height="100%"
+            language="json"
+            theme="vs-dark"
+            value={JSON.stringify(payload, null, 2)}
+            options={{
+              readOnly: true,
+              minimap: { enabled: false },
+              fontFamily: "var(--font-jetbrains-mono), monospace",
+              fontSize: 12.5,
+              lineNumbers: "on",
+              scrollBeyondLastLine: false,
+              renderLineHighlight: "none",
+              padding: { top: 12 },
+            }}
+          />
+        )}
       </TabsContent>
 
       <TabsContent value="chunks" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {displayedChunks.map((chunk) => (
-          <div
-            key={chunk.chunk_id}
-            className="mb-3 rounded-md border border-border-subtle bg-bg-inset p-3 last:mb-0"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate font-mono text-xs text-text-secondary">
-                {chunk.document_title ?? chunk.document_id}
-                <span className="text-text-muted">#{chunk.chunk_index}</span>
-              </span>
-              <span className="shrink-0 font-mono text-xs text-signal-400">
-                {(chunk.score * 100).toFixed(1)}%
-              </span>
+        {!hasRun ? (
+          <EmptyState message="no retrieved chunks yet." />
+        ) : chunks.length === 0 ? (
+          <EmptyState message="retrieval returned no chunks for this run." />
+        ) : (
+          chunks.map((chunk) => (
+            <div
+              key={chunk.chunk_id}
+              className="mb-3 rounded-md border border-border-subtle bg-bg-inset p-3 last:mb-0"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-mono text-xs text-text-secondary">
+                  {chunk.document_title ?? chunk.document_id}
+                  <span className="text-text-muted">#{chunk.chunk_index}</span>
+                </span>
+                <span className="shrink-0 font-mono text-xs text-signal-400">
+                  {(chunk.score * 100).toFixed(1)}%
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                <div
+                  className="h-full rounded-full bg-signal-500"
+                  style={{ width: `${Math.min(chunk.score, 1) * 100}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-text-secondary">{chunk.content}</p>
             </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
-              <div
-                className="h-full rounded-full bg-signal-500"
-                style={{ width: `${Math.min(chunk.score, 1) * 100}%` }}
-              />
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-text-secondary">{chunk.content}</p>
-          </div>
-        ))}
+          ))
+        )}
       </TabsContent>
 
       <TabsContent value="prompt" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <pre
-          className={cn(
-            "whitespace-pre-wrap rounded-md border border-border-subtle bg-bg-inset p-3 font-mono text-xs leading-relaxed text-text-secondary"
-          )}
-        >
-          {mockContextPayload.system_prompt}
-        </pre>
+        {!hasRun || !promptView ? (
+          <EmptyState message="assembled prompt appears after context assembly succeeds." />
+        ) : (
+          <pre
+            className={cn(
+              "whitespace-pre-wrap rounded-md border border-border-subtle bg-bg-inset p-3 font-mono text-xs leading-relaxed text-text-secondary"
+            )}
+          >
+            {promptView}
+          </pre>
+        )}
         <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-          connection: {connection}
+          {mode} · {connection}
+          {assembled?.assembledContextTokens != null
+            ? ` · ~${assembled.assembledContextTokens} context tokens`
+            : ""}
         </p>
       </TabsContent>
     </Tabs>
   );
+}
+
+function EmptyState({ message }: { message: string }) {
+  return <p className="px-4 py-6 font-mono text-sm text-text-muted">&gt; {message}</p>;
 }

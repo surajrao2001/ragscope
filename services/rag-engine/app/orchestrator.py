@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from typing import Protocol, runtime_checkable
 
 from app.config import get_settings
-from app.context import assemble_context
+from app.context import assemble_context, estimate_tokens
 from app.embeddings import EmbeddingProvider, get_embedding_provider
 from app.events import (
     AnyPipelineEvent,
@@ -224,6 +224,12 @@ class PipelineOrchestrator:
             status=StageStatus.SUCCESS,
             latency_ms=_elapsed_ms(stage_start),
             low_confidence=context_result.low_confidence,
+            context=context_result.context,
+            assembled_context_tokens=estimate_tokens(context_result.context),
+            system_prompt=SYSTEM_PROMPT,
+            retrieval_min_score=settings.retrieval_min_score,
+            max_context_tokens=settings.max_context_tokens,
+            top_k=self._top_k,
         )
 
         if context_result.low_confidence:
