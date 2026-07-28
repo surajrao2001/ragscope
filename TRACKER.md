@@ -14,9 +14,9 @@ Base branch: `develop` · Blueprint: `RAG_Workbench_Blueprint.md` · No `my-ui-l
 - [x] `feature/pipeline-canvas`
 - [x] `feature/gemini-provider` — Gemini default for embeddings (`gemini-embedding-001` @ 1536) + streaming LLM (`gemini-3.5-flash`); OpenAI optional fallback; mock/fake when neither key is set
 - [x] `feature/context-inspector` — live Monaco JSON/chunks/prompt from pipeline store + assemble_context SSE payload (no mock fallback)
+- [x] `feature/rate-limiting` — Upstash sliding-window on POST `/api/query` (20/min) + POST `/api/documents` (30/min); fail-open when REST env unset
 
 ## Up next
-- [ ] `feature/rate-limiting`
 - [ ] `feature/ci-cd`
 - [ ] `feature/tests`
 - [ ] `feature/deployment`

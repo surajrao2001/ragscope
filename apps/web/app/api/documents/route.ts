@@ -2,6 +2,11 @@ import { NextResponse, after } from "next/server";
 import type { DocumentSourceType, DocumentStatus, DocumentSummary } from "@ragscope/shared-types";
 import { getSessionUser } from "@/lib/auth/getSessionUser";
 import { apiError } from "@/lib/auth/apiError";
+import {
+  checkRateLimit,
+  rateLimitExceededResponse,
+  resolveRateLimitIdentifier,
+} from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { SupabaseEnvError } from "@/lib/supabase/env";
 import { buildStoragePath, DOCUMENTS_BUCKET } from "@/lib/documents/constants";
@@ -89,6 +94,13 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) {
     return apiError("unauthorized", "Sign in to upload documents.", 401);
+  }
+
+  // Sliding window 30/min per user (blueprint §16) — slightly higher than
+  // /api/query since uploads are less LLM-costly but still storage-heavy.
+  const rate = await checkRateLimit("documents", resolveRateLimitIdentifier(user.id, request));
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds);
   }
 
   let supabase;

@@ -66,6 +66,8 @@ ragscope/
 docker compose -f infra/docker-compose.yml up -d
 ```
 
+That Redis is **TCP** (`localhost:6379`). Rate limiting in `apps/web` uses **Upstash Redis REST** (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`). For local demos you can leave those blank — the BFF **fails open** (allows requests). Production needs real Upstash REST credentials. Limits: `POST /api/query` 20/min, `POST /api/documents` 30/min per user.
+
 Supabase (its own local Docker stack). From `infra/supabase/`:
 
 ```bash
