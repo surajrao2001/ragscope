@@ -1,5 +1,10 @@
 import { getSessionUser } from "@/lib/auth/getSessionUser";
 import { apiError } from "@/lib/auth/apiError";
+import {
+  checkRateLimit,
+  rateLimitExceededResponse,
+  resolveRateLimitIdentifier,
+} from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { SupabaseEnvError } from "@/lib/supabase/env";
 
@@ -18,11 +23,19 @@ interface QueryRequestBody {
  * buffering the full generation — `runPipelineStream.ts` is the browser
  * side that parses these frames back out (a plain `EventSource` can't POST
  * a JSON body, so this has to be a hand-rolled relay either way).
+ *
+ * Rate limit (blueprint §16): sliding window 20/min per user after auth,
+ * before any upstream/LLM work.
  */
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) {
     return apiError("unauthorized", "Sign in to run a query.", 401);
+  }
+
+  const rate = await checkRateLimit("query", resolveRateLimitIdentifier(user.id, request));
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(rate.retryAfterSeconds);
   }
 
   let body: QueryRequestBody;

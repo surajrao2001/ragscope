@@ -11,6 +11,12 @@
 # the schema applied on top of that local stack). `supabase stop` tears it
 # down again.
 #
+# Note: this Redis is plain TCP (:6379). The Next.js BFF rate limiter uses
+# @upstash/redis over HTTP REST (UPSTASH_REDIS_REST_URL/TOKEN). TCP Redis
+# here is for optional local experiments / future cache clients — it does
+# not satisfy the Upstash REST env vars. Leave those blank locally; the
+# BFF fails open when Upstash is unset.
+#
 # Usage:
 #   docker compose -f infra/docker-compose.yml up -d
 #   docker compose -f infra/docker-compose.yml down
