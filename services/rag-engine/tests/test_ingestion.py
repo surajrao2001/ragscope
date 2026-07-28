@@ -181,3 +181,33 @@ async def test_ingest_is_a_noop_without_a_repository() -> None:
             file_url="https://example.com/signed/file",
         )
     )
+
+
+class _FailingEmbedder:
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        raise RuntimeError("embedding provider unavailable")
+
+    async def embed_one(self, text: str) -> list[float]:
+        raise RuntimeError("embedding provider unavailable")
+
+
+@pytest.mark.asyncio
+async def test_ingest_marks_failed_when_embedder_raises() -> None:
+    repository = FakeRepository()
+    ingestor = DocumentIngestor(
+        embedder=_FailingEmbedder(),
+        repository=repository,
+        downloader=_make_downloader(b"hello world"),
+    )
+
+    await ingestor.ingest(
+        IngestRequest(
+            document_id="doc-6",
+            user_id="user-1",
+            source_type="txt",
+            file_url="https://example.com/signed/file",
+        )
+    )
+
+    assert repository.statuses == ["failed"]
+    assert repository.inserted_chunks == []

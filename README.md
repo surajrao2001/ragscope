@@ -123,10 +123,23 @@ GitHub Actions (blueprint §18):
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | `pull_request` + `push` to `main` / `develop` | **web:** `npm ci` (workspaces), shared-types typecheck, lint, typecheck, Vitest, Next build with placeholder `NEXT_PUBLIC_*` env. **rag-engine:** pip + `ruff` + `pytest --cov` via `requirements-dev.txt`. |
+| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | `pull_request` + `push` to `main` / `develop` | **web:** `npm ci` (workspaces), shared-types typecheck, lint, typecheck, Vitest with `--coverage` (`@vitest/coverage-v8`, no hard thresholds), Next build with placeholder `NEXT_PUBLIC_*` env. **rag-engine:** pip + `ruff` + `pytest --cov=app` via `requirements-dev.txt`. |
 | [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | After **CI succeeds** on a **push** to `main` (`workflow_run`) | `curl` Vercel + Render **deploy hooks** if the secrets below are set; skips with a notice when unset (does not fail the workflow). |
 
-Vitest coverage is not wired yet (`@vitest/coverage-v8`); CI runs `npm test` only. Python coverage uses `pytest-cov` from `services/rag-engine/requirements-dev.txt`.
+### Running tests
+
+```bash
+# Web (Vitest + RTL). Use --coverage locally the same way CI does.
+npm test --workspace apps/web
+npm run test:coverage --workspace apps/web
+
+# rag-engine (pytest + pytest-cov)
+cd services/rag-engine
+pip install -r requirements-dev.txt
+pytest --cov=app --cov-report=term-missing
+```
+
+Vitest is configured for low-RAM Windows hosts (`pool: forks`, `maxWorkers: 1`). CI runs `npm run test:coverage`; coverage is collected but does not fail the build on thresholds.
 
 ### Repository secrets (GitHub → Settings → Secrets and variables → Actions)
 

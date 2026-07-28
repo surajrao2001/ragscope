@@ -2,7 +2,15 @@ from __future__ import annotations
 
 import pytest
 
-from app.retrieval import DEFAULT_TOP_K, TOP_K_QUERY, FakeRetriever, PgVectorRetriever, RetrievedChunk
+from app.config import get_settings
+from app.retrieval import (
+    DEFAULT_TOP_K,
+    TOP_K_QUERY,
+    FakeRetriever,
+    PgVectorRetriever,
+    RetrievedChunk,
+    get_retriever,
+)
 
 
 def test_top_k_query_scopes_to_owning_user_and_ready_documents() -> None:
@@ -109,3 +117,31 @@ async def test_fake_retriever_respects_top_k_limit() -> None:
     results = await retriever.top_k([0.1], user_id="user-1", k=2)
 
     assert len(results) == 2
+
+
+@pytest.mark.asyncio
+async def test_pgvector_retriever_passes_null_document_id_filter() -> None:
+    connection = _FakeConnection(rows=[])
+    retriever = PgVectorRetriever(database_url="postgresql://unused")
+    retriever._pool = _FakePool(connection)
+
+    await retriever.top_k([0.1, 0.2], user_id="user-1", k=5, document_id=None)
+
+    _query, params = connection.calls[0]
+    _vector_literal, user_id, document_id, k = params
+    assert user_id == "user-1"
+    assert document_id is None
+    assert k == 5
+
+
+def test_get_retriever_uses_fake_without_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "")
+    get_settings.cache_clear()
+    assert isinstance(get_retriever(), FakeRetriever)
+
+
+def test_get_retriever_uses_pgvector_when_database_url_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/ragscope")
+    get_settings.cache_clear()
+    retriever = get_retriever()
+    assert isinstance(retriever, PgVectorRetriever)

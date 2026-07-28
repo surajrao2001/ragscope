@@ -16,7 +16,7 @@ Base branch: `develop` · Blueprint: `RAG_Workbench_Blueprint.md` · No `my-ui-l
 - [x] `feature/context-inspector` — live Monaco JSON/chunks/prompt from pipeline store + assemble_context SSE payload (no mock fallback)
 - [x] `feature/rate-limiting` — Upstash sliding-window on POST `/api/query` (20/min) + POST `/api/documents` (30/min); fail-open when REST env unset
 - [x] `feature/ci-cd` — GitHub Actions `ci.yml` (web + rag-engine) and `deploy.yml` (Vercel/Render hooks after CI on `main`)
+- [x] `feature/tests` — Vitest + RTL web coverage gaps (auth/API/SSE stream/Markdown) + rag-engine JWKS/retrieval/ingest edges; `@vitest/coverage-v8` in CI (`npm test -- --coverage`); pytest-cov already wired
 
 ## Up next
-- [ ] `feature/tests`
 - [ ] `feature/deployment`
