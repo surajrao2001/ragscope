@@ -163,18 +163,22 @@ def test_verify_es256_rejects_unknown_kid() -> None:
     token = _es256_token(private_key, kid="expected")
     wrong_jwk = {**public_jwk, "kid": "other"}
 
-    with patch("app.auth.create_client", return_value=_mock_jwks_client([wrong_jwk])):
-        with pytest.raises(JWTError, match="No JWKS key found"):
-            verify_supabase_jwt(token, supabase_url=SUPABASE_URL)
+    with (
+        patch("app.auth.create_client", return_value=_mock_jwks_client([wrong_jwk])),
+        pytest.raises(JWTError, match="No JWKS key found"),
+    ):
+        verify_supabase_jwt(token, supabase_url=SUPABASE_URL)
 
 
 def test_verify_es256_fails_when_jwks_http_errors() -> None:
     private_key, _public_jwk = _es256_keypair()
     token = _es256_token(private_key)
 
-    with patch("app.auth.create_client", return_value=_mock_jwks_client([], raise_http=True)):
-        with pytest.raises(JWTError, match="Failed to fetch JWKS"):
-            verify_supabase_jwt(token, supabase_url=SUPABASE_URL)
+    with (
+        patch("app.auth.create_client", return_value=_mock_jwks_client([], raise_http=True)),
+        pytest.raises(JWTError, match="Failed to fetch JWKS"),
+    ):
+        verify_supabase_jwt(token, supabase_url=SUPABASE_URL)
 
 
 def test_jwks_cache_avoids_second_http_fetch() -> None:
@@ -232,18 +236,22 @@ async def test_get_current_user_missing_bearer() -> None:
 @pytest.mark.asyncio
 async def test_get_current_user_rejects_invalid_token() -> None:
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=_hs256_token())
-    with patch("app.auth.verify_supabase_jwt", side_effect=JWTError("bad token")):
-        with pytest.raises(HTTPException) as exc:
-            await get_current_user(credentials=creds)
+    with (
+        patch("app.auth.verify_supabase_jwt", side_effect=JWTError("bad token")),
+        pytest.raises(HTTPException) as exc,
+    ):
+        await get_current_user(credentials=creds)
     assert exc.value.status_code == 401
 
 
 @pytest.mark.asyncio
 async def test_get_current_user_rejects_missing_sub() -> None:
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=_hs256_token())
-    with patch("app.auth.verify_supabase_jwt", return_value={"email": "dev@example.com"}):
-        with pytest.raises(HTTPException) as exc:
-            await get_current_user(credentials=creds)
+    with (
+        patch("app.auth.verify_supabase_jwt", return_value={"email": "dev@example.com"}),
+        pytest.raises(HTTPException) as exc,
+    ):
+        await get_current_user(credentials=creds)
     assert exc.value.status_code == 401
     assert "subject" in exc.value.detail
 
