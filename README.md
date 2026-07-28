@@ -117,6 +117,98 @@ Consumed by `apps/web` as a workspace dependency (source entry via Next `transpi
 npm run typecheck --workspace packages/shared-types
 ```
 
+## Deployment
+
+Production is split across the same two runtime surfaces used in development:
+
+- `apps/web` deploys to **Vercel**
+- `services/rag-engine` deploys to **Render**
+- Supabase provides **Auth**, **Postgres/pgvector**, and **Storage**
+- Upstash Redis provides the **REST-backed** rate-limiter used by the Next.js BFF
+
+There is no checked-in `vercel.json` or `render.yaml` right now. The current repo already matches the hosted shape, so the only required work is wiring the correct root directories, build/runtime settings, and environment variables in each platform UI.
+
+### 1. Deploy `services/rag-engine` to Render
+
+Create a **Web Service** on Render using **Docker** with the service root set to:
+
+```text
+services/rag-engine
+```
+
+Use the checked-in `services/rag-engine/Dockerfile`. It already starts uvicorn from `app.main:app`, binds to `0.0.0.0`, and reads Render's injected `$PORT` automatically.
+
+Recommended environment variables for Render:
+
+| Var | Required | Notes |
+|---|---|---|
+| `ENVIRONMENT` | Yes | Set to `production` |
+| `LOG_LEVEL` | Yes | Usually `INFO` |
+| `CORS_ORIGINS` | Yes | Comma-separated browser origins allowed to call the API. Include your Vercel app URL, e.g. `https://your-app.vercel.app` |
+| `GEMINI_API_KEY` | Yes for real AI behavior | Preferred provider for embeddings + generation |
+| `DATABASE_URL` | Yes for real retrieval/ingestion | Use the **Supabase transaction pooler** connection string, not a direct local/dev URL |
+| `SUPABASE_URL` | Yes | Used for JWKS-based JWT verification in production |
+| `SUPABASE_JWT_SECRET` | Optional | Only for older Supabase projects still using the legacy shared-secret flow |
+| `RETRIEVAL_MIN_SCORE` | Optional | Default `0.5` |
+| `MAX_CONTEXT_TOKENS` | Optional | Default `3000` |
+| `OPENAI_API_KEY` | Optional | Fallback only when Gemini is unset |
+
+For `DATABASE_URL`, use Supabase's **transaction pooler** connection string from your project's database settings. That is the safest default for a hosted web-service deployment and avoids guessing between direct/session-pooled variants.
+
+After deploy, confirm:
+
+- `GET https://<your-render-service>/health` returns `200`
+- `CORS_ORIGINS` includes the final Vercel origin
+- expect **cold starts on Render free tier**; the first request after idle time may be noticeably slower
+
+### 2. Configure Supabase for hosted auth
+
+In **Supabase Auth URL Configuration**, set:
+
+- **Site URL** = your deployed web origin, for example `https://your-app.vercel.app`
+- **Redirect URL** = `https://your-app.vercel.app/api/auth/callback`
+
+That callback route is implemented in `apps/web` and is the redirect target used by the GitHub OAuth flow and other Supabase auth code exchanges.
+
+### 3. Deploy `apps/web` to Vercel
+
+Create/import the Vercel project with the root directory set to:
+
+```text
+apps/web
+```
+
+Vercel can use the existing workspace app without extra metadata files. Set the framework to Next.js if Vercel does not detect it automatically.
+
+Required or commonly needed environment variables for Vercel:
+
+| Var | Required | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_APP_URL` | Yes | The public origin of the deployed web app, e.g. `https://your-app.vercel.app` |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL exposed to the browser |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Browser-safe Supabase anon key |
+| `RAG_ENGINE_URL` | Yes | Base URL of the deployed Render service, e.g. `https://your-rag-engine.onrender.com` |
+| `UPSTASH_REDIS_REST_URL` | Recommended for production | Needed for real rate limiting |
+| `UPSTASH_REDIS_REST_TOKEN` | Recommended for production | Needed for real rate limiting |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional | Only if your current server-side flows still need elevated Supabase access; never expose it to the browser |
+| `RATE_LIMIT_DISABLED` | Optional | Leave unset in production unless intentionally disabling limits |
+
+Notes:
+
+- `RAG_ENGINE_URL` is used by the Next.js BFF routes that relay `/api/query` and schedule `/api/ingest`
+- if Upstash vars are unset, the app **fails open** for rate limiting; that is useful locally, but production should set the real REST credentials
+- `SUPABASE_SERVICE_ROLE_KEY` is documented for completeness in the shared env template, but do not set it unless you explicitly need a privileged server-side path
+
+### 4. Production bring-up checklist
+
+1. Deploy Render first and copy the live service URL.
+2. Set `RAG_ENGINE_URL` in Vercel to that Render URL.
+3. Set `NEXT_PUBLIC_APP_URL` in Vercel to the final Vercel origin.
+4. Add the Vercel origin to Render `CORS_ORIGINS`.
+5. Add the same Vercel origin to Supabase **Site URL** and add `https://<vercel-domain>/api/auth/callback` as the auth **Redirect URL**.
+6. Use the Supabase **transaction pooler** string for Render `DATABASE_URL`.
+7. Set real Upstash REST credentials in Vercel if you want production rate limiting enabled from day one.
+
 ## CI / CD
 
 GitHub Actions (blueprint §18):
@@ -148,7 +240,7 @@ Vitest is configured for low-RAM Windows hosts (`pool: forks`, `maxWorkers: 1`).
 | `VERCEL_DEPLOY_HOOK_URL` | Vercel Deploy Hook URL for `apps/web` (optional until production deploy) |
 | `RENDER_DEPLOY_HOOK_URL` | Render Deploy Hook URL for `services/rag-engine` (optional until production deploy) |
 
-Do **not** commit real hook URLs or API keys. App runtime secrets (Supabase, Gemini, Upstash, etc.) belong in Vercel/Render env settings, not in these workflows. Full platform wiring is tracked under `feature/deployment`.
+Do **not** commit real hook URLs or API keys. App runtime secrets (Supabase, Gemini, Upstash, etc.) belong in Vercel/Render env settings, not in these workflows.
 
 ## Branching / workflow
 
