@@ -3,9 +3,13 @@
 import { useEffect, useRef } from "react";
 import { usePipelineStore, type ConnectionState } from "@/lib/store/pipelineStore";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { cn } from "@/lib/utils/cn";
 
-const connectionCopy: Record<ConnectionState, { label: string; tone: "neutral" | "active" | "success" | "error" | "pending" }> = {
+const connectionCopy: Record<
+  ConnectionState,
+  { label: string; tone: "neutral" | "active" | "success" | "error" | "pending" }
+> = {
   idle: { label: "idle", tone: "neutral" },
   connecting: { label: "connecting", tone: "pending" },
   streaming: { label: "streaming", tone: "active" },
@@ -41,19 +45,23 @@ export function TokenStreamView() {
             &gt; awaiting query — run the demo pipeline to see tokens stream in live.
           </p>
         ) : (
-          <p className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-text-primary">
-            {text}
+          <div className="relative">
+            <MarkdownContent>{text || " "}</MarkdownContent>
             {connection === "streaming" ? (
               <span
                 aria-hidden
                 className="ml-0.5 inline-block h-4 w-[7px] translate-y-[2px] animate-caret-blink bg-status-active align-middle"
               />
             ) : null}
-          </p>
+          </div>
         )}
 
         {connection === "error" && errorMessage ? (
-          <p className={cn("mt-3 rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2 font-mono text-xs text-status-error")}>
+          <p
+            className={cn(
+              "mt-3 rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2 font-mono text-xs text-status-error"
+            )}
+          >
             pipeline.error — {errorMessage}
           </p>
         ) : null}

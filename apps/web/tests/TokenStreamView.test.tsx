@@ -23,4 +23,14 @@ describe("TokenStreamView", () => {
     expect(screen.getByText(/hello world\./i)).toBeInTheDocument();
     expect(screen.getByText("streaming")).toBeInTheDocument();
   });
+
+  it("renders markdown headings instead of raw ## markers", () => {
+    usePipelineStore.getState().setConnection("done");
+    usePipelineStore.getState().appendToken("## Summary\n\nAnswer with **bold**.");
+
+    render(<TokenStreamView />);
+    expect(screen.getByRole("heading", { level: 2, name: "Summary" })).toBeInTheDocument();
+    expect(screen.getByText("bold")).toBeInTheDocument();
+    expect(screen.queryByText(/## Summary/)).not.toBeInTheDocument();
+  });
 });

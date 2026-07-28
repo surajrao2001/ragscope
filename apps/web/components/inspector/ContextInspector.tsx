@@ -8,6 +8,7 @@ import {
   buildAssembledPromptView,
   buildInspectorPayload,
 } from "@/lib/inspector/buildInspectorPayload";
+import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { cn } from "@/lib/utils/cn";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
@@ -143,13 +144,13 @@ export function ContextInspector() {
         {!hasRun || !promptView ? (
           <EmptyState message="assembled prompt appears after context assembly succeeds." />
         ) : (
-          <pre
+          <div
             className={cn(
-              "whitespace-pre-wrap rounded-md border border-border-subtle bg-bg-inset p-3 font-mono text-xs leading-relaxed text-text-secondary"
+              "rounded-md border border-border-subtle bg-bg-inset p-3 text-text-secondary"
             )}
           >
-            {promptView}
-          </pre>
+            <MarkdownContent compact>{promptView}</MarkdownContent>
+          </div>
         )}
         <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
           {mode} · {connection}
