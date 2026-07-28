@@ -25,9 +25,6 @@ def test_pipeline_stage_event_matches_blueprint_contract() -> None:
     assert payload == {
         "stage": "retrieve",
         "status": "active",
-        "latency_ms": None,
-        "chunks": None,
-        "low_confidence": None,
     }
 
 
@@ -53,7 +50,6 @@ def test_pipeline_stage_event_with_chunks_and_latency() -> None:
             "chunk_index": 0,
             "content": "hello",
             "score": 0.91,
-            "document_title": None,
         }
     ]
 

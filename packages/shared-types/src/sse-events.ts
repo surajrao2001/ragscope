@@ -23,13 +23,24 @@ export type PipelineEventName = z.infer<typeof PipelineEventNameSchema>;
 export const PipelineStageEventDataSchema = z.object({
   stage: PipelineStageSchema,
   status: PipelineEventStatusSchema,
-  latency_ms: z.number().int().nonnegative().optional(),
-  chunks: z.array(RetrievedChunkSchema).optional(),
+  latency_ms: z.number().int().nonnegative().nullish(),
+  chunks: z.array(RetrievedChunkSchema).nullish(),
   // Set on the `assemble_context` stage's success event when no retrieved
   // chunk clears `RETRIEVAL_MIN_SCORE` (mirrors `PipelineStageEvent.
   // low_confidence` in `services/rag-engine/app/events.py`) — a distinct
   // state (blueprint §21), not a generic `pipeline.error`.
-  low_confidence: z.boolean().optional(),
+  low_confidence: z.boolean().nullish(),
+  // Assembled prompt context for the Monaco inspector (blueprint §8/§12).
+  // Present on `assemble_context` success; omitted (or null) on other stages.
+  // `.nullish()` is required because Pydantic `model_dump` emits JSON null
+  // for unset optional fields — `.optional()` alone rejects those frames and
+  // the client silently drops the retrieve/assemble events (empty chunks[]).
+  context: z.string().nullish(),
+  assembled_context_tokens: z.number().int().nonnegative().nullish(),
+  system_prompt: z.string().nullish(),
+  retrieval_min_score: z.number().nullish(),
+  max_context_tokens: z.number().int().positive().nullish(),
+  top_k: z.number().int().positive().nullish(),
 });
 export type PipelineStageEventData = z.infer<typeof PipelineStageEventDataSchema>;
 

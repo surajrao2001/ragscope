@@ -19,8 +19,12 @@ from app.retrieval import RetrievedChunk
 CHARS_PER_TOKEN_ESTIMATE = 4
 
 
+def estimate_tokens(text: str) -> int:
+    return max(1, len(text) // CHARS_PER_TOKEN_ESTIMATE) if text else 0
+
+
 def _estimate_tokens(text: str) -> int:
-    return max(1, len(text) // CHARS_PER_TOKEN_ESTIMATE)
+    return estimate_tokens(text)
 
 
 def _chunk_label(chunk: RetrievedChunk) -> str:

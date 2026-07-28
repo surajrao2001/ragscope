@@ -77,6 +77,18 @@ describe("parseSseEvent", () => {
     }
   });
 
+  it("accepts Pydantic-style null optional fields on retrieve success (does not drop chunks)", () => {
+    const frame =
+      'event: pipeline.stage\ndata: {"stage":"retrieve","status":"success","latency_ms":142,"chunks":[{"chunk_id":"c1","document_id":"d1","chunk_index":0,"content":"hello","score":0.91,"document_title":null}],"low_confidence":null,"context":null,"assembled_context_tokens":null,"system_prompt":null,"retrieval_min_score":null,"max_context_tokens":null,"top_k":null}\n\n';
+    const { frames } = splitSseFrames(frame);
+    const event = parseSseEvent(frames[0]!);
+    expect(event?.event).toBe("pipeline.stage");
+    if (event?.event === "pipeline.stage") {
+      expect(event.data.chunks).toHaveLength(1);
+      expect(event.data.chunks?.[0]?.document_title).toBeNull();
+    }
+  });
+
   it("parses a pipeline.token event", () => {
     const { frames } = splitSseFrames(TOKEN_FRAME);
     expect(parseSseEvent(frames[0]!)).toEqual({ event: "pipeline.token", data: { token: "The" } });

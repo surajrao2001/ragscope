@@ -12,6 +12,7 @@ export const RetrievedChunkSchema = z.object({
   chunk_index: z.number().int().nonnegative(),
   content: z.string(),
   score: z.number(),
-  document_title: z.string().optional(),
+  // FastAPI/Pydantic dumps missing titles as JSON `null`, not omitting the key.
+  document_title: z.string().nullish(),
 });
 export type RetrievedChunk = z.infer<typeof RetrievedChunkSchema>;

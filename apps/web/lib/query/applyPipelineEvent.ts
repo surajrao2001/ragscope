@@ -4,7 +4,7 @@ import type {
   RetrievedChunk,
   WorkbenchStage,
 } from "@ragscope/shared-types";
-import type { ConnectionState } from "@/lib/store/pipelineStore";
+import type { AssembledContextState, ConnectionState } from "@/lib/store/pipelineStore";
 
 /**
  * The slice of `usePipelineStore`'s actions this dispatcher needs. Typed
@@ -21,6 +21,8 @@ export interface PipelineStoreActions {
     lowConfidence?: boolean
   ) => void;
   setChunks: (chunks: RetrievedChunk[]) => void;
+  setAssembled: (assembled: AssembledContextState) => void;
+  setQueryMeta: (queryId: string, totalLatencyMs: number) => void;
   appendToken: (token: string) => void;
   setError: (stage: WorkbenchStage, message: string) => void;
 }
@@ -33,33 +35,52 @@ function toWorkbenchStage(stage: PipelineStage): WorkbenchStage {
 /**
  * Applies one parsed `pipeline.*` SSE event to the pipeline store — the
  * single mapping referenced by the blueprint's data flow diagram (§5):
- * `pipeline.stage` -> stage transition (+ chunks on retrieval), `pipeline.
- * token` -> append, `pipeline.done`/`pipeline.error` -> terminal connection
- * state. Extracted from `runPipelineStream` so the dispatch mapping itself
- * is unit-testable without mocking `fetch`/`ReadableStream`.
+ * `pipeline.stage` -> stage transition (+ chunks / assembled context),
+ * `pipeline.token` -> append, `pipeline.done`/`pipeline.error` -> terminal
+ * connection state.
  */
 export function applyPipelineEvent(store: PipelineStoreActions, event: PipelineSSEEvent): void {
   switch (event.event) {
     case "pipeline.stage": {
-      const { status, latency_ms, chunks, low_confidence } = event.data;
+      const {
+        status,
+        latency_ms,
+        chunks,
+        low_confidence,
+        context,
+        assembled_context_tokens,
+        system_prompt,
+        retrieval_min_score,
+        max_context_tokens,
+        top_k,
+      } = event.data;
       const stage = toWorkbenchStage(event.data.stage);
-      // `low_confidence` is only ever present on the `assemble_context`
-      // success event; omit the 4th arg otherwise so callers that only
-      // asserted on `(stage, status, latencyMs)` aren't affected.
-      if (low_confidence === undefined) {
-        store.setStage(stage, status, latency_ms);
+      const latency = latency_ms ?? undefined;
+      if (low_confidence == null) {
+        store.setStage(stage, status, latency);
       } else {
-        store.setStage(stage, status, latency_ms, low_confidence);
+        store.setStage(stage, status, latency, low_confidence);
       }
       if (chunks) {
         store.setChunks(chunks);
       }
-      // The orchestrator skips the `generate` stage entirely when
-      // retrieval confidence is too low (blueprint §21) — no separate
-      // `generate` stage event is ever emitted for that run. Without this,
-      // the canvas's `generate`/`end` nodes would sit at "pending" forever
-      // even though the query legitimately finished (with the low-
-      // confidence message delivered as a normal `pipeline.token`).
+      if (
+        stage === "assemble_context" &&
+        status === "success" &&
+        (context != null ||
+          assembled_context_tokens != null ||
+          system_prompt != null)
+      ) {
+        store.setAssembled({
+          context: context ?? "",
+          assembledContextTokens: assembled_context_tokens ?? 0,
+          systemPrompt: system_prompt ?? "",
+          retrievalMinScore: retrieval_min_score ?? undefined,
+          maxContextTokens: max_context_tokens ?? undefined,
+          topK: top_k ?? undefined,
+        });
+      }
+      // Orchestrator skips `generate` when confidence is too low (blueprint §21).
       if (stage === "assemble_context" && status === "success" && low_confidence) {
         store.setStage("generate", "success", 0);
       }
@@ -69,6 +90,7 @@ export function applyPipelineEvent(store: PipelineStoreActions, event: PipelineS
       store.appendToken(event.data.token);
       return;
     case "pipeline.done":
+      store.setQueryMeta(event.data.query_id, event.data.total_latency_ms);
       store.setConnection("done");
       return;
     case "pipeline.error":
