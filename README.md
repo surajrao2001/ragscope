@@ -45,7 +45,9 @@ ragscope/
 ├── infra/
 │   ├── docker-compose.yml          # local Redis only; Supabase runs via `supabase start`
 │   └── supabase/migrations/        # SQL migrations applied to the Supabase Postgres instance
-├── .github/PULL_REQUEST_TEMPLATE.md
+├── .github/
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── workflows/                  # CI + deploy (see CI / CD below)
 ├── .env.example                    # every env var needed across web + rag-engine + supabase + upstash + Gemini/OpenAI
 └── RAG_Workbench_Blueprint.md      # full architecture blueprint
 ```
@@ -114,6 +116,26 @@ Consumed by `apps/web` as a workspace dependency (source entry via Next `transpi
 ```bash
 npm run typecheck --workspace packages/shared-types
 ```
+
+## CI / CD
+
+GitHub Actions (blueprint §18):
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | `pull_request` + `push` to `main` / `develop` | **web:** `npm ci` (workspaces), shared-types typecheck, lint, typecheck, Vitest, Next build with placeholder `NEXT_PUBLIC_*` env. **rag-engine:** pip + `ruff` + `pytest --cov` via `requirements-dev.txt`. |
+| [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | After **CI succeeds** on a **push** to `main` (`workflow_run`) | `curl` Vercel + Render **deploy hooks** if the secrets below are set; skips with a notice when unset (does not fail the workflow). |
+
+Vitest coverage is not wired yet (`@vitest/coverage-v8`); CI runs `npm test` only. Python coverage uses `pytest-cov` from `services/rag-engine/requirements-dev.txt`.
+
+### Repository secrets (GitHub → Settings → Secrets and variables → Actions)
+
+| Secret | Purpose |
+|---|---|
+| `VERCEL_DEPLOY_HOOK_URL` | Vercel Deploy Hook URL for `apps/web` (optional until production deploy) |
+| `RENDER_DEPLOY_HOOK_URL` | Render Deploy Hook URL for `services/rag-engine` (optional until production deploy) |
+
+Do **not** commit real hook URLs or API keys. App runtime secrets (Supabase, Gemini, Upstash, etc.) belong in Vercel/Render env settings, not in these workflows. Full platform wiring is tracked under `feature/deployment`.
 
 ## Branching / workflow
 
