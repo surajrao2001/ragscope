@@ -24,6 +24,14 @@ describe("usePipelineStore", () => {
     expect(retrieve.latencyMs).toBe(142);
   });
 
+  it("records a stage's low-confidence flag and preserves it across latency-only updates", () => {
+    usePipelineStore.getState().setStage("assemble_context", "success", 10, true);
+    expect(usePipelineStore.getState().stages.assemble_context.lowConfidence).toBe(true);
+
+    usePipelineStore.getState().setStage("assemble_context", "success", 12);
+    expect(usePipelineStore.getState().stages.assemble_context.lowConfidence).toBe(true);
+  });
+
   it("appends streamed tokens in order", () => {
     const { appendToken } = usePipelineStore.getState();
     appendToken("The ");
@@ -43,12 +51,28 @@ describe("usePipelineStore", () => {
 
   it("reset restores initial state", () => {
     const store = usePipelineStore.getState();
+    store.beginRun("live", "hello?");
     store.setStage("embed", "success", 84);
     store.appendToken("hi");
     store.reset();
 
     const state = usePipelineStore.getState();
+    expect(state.mode).toBe("idle");
+    expect(state.prompt).toBeNull();
+    expect(state.assembled).toBeNull();
     expect(state.stages.embed.status).toBe("pending");
     expect(state.tokens).toHaveLength(0);
+  });
+
+  it("beginRun seeds mode and prompt while clearing prior run buffers", () => {
+    const store = usePipelineStore.getState();
+    store.setChunks([{ chunk_id: "c1", document_id: "d1", chunk_index: 0, content: "x", score: 0.9 }]);
+    store.beginRun("demo", "How are embeddings stored?");
+
+    const state = usePipelineStore.getState();
+    expect(state.mode).toBe("demo");
+    expect(state.prompt).toBe("How are embeddings stored?");
+    expect(state.connection).toBe("connecting");
+    expect(state.chunks).toHaveLength(0);
   });
 });

@@ -1,10 +1,11 @@
 """LLM provider interface + pipeline orchestration that emits SSE events.
 
 `LLMProvider` is deliberately provider-agnostic (blueprint section 11) so
-swapping in Groq/Gemini/a self-hosted model later is a config change, not a
-rewrite. `PipelineOrchestrator` wires embed -> retrieve -> assemble_context
--> generate together, wrapping each stage so a failure emits a typed
-`pipeline.error` event identifying exactly which stage broke (section 21).
+swapping providers is a config change, not a rewrite. Factory priority:
+Gemini → OpenAI → fake. `PipelineOrchestrator` wires embed -> retrieve ->
+assemble_context -> generate together, wrapping each stage so a failure
+emits a typed `pipeline.error` event identifying exactly which stage broke
+(section 21).
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from collections.abc import AsyncIterator
 from typing import Protocol, runtime_checkable
 
 from app.config import get_settings
+from app.context import assemble_context, estimate_tokens
 from app.embeddings import EmbeddingProvider, get_embedding_provider
 from app.events import (
     AnyPipelineEvent,
@@ -37,6 +39,12 @@ SYSTEM_PROMPT = (
     "you don't know instead of guessing."
 )
 
+LOW_CONFIDENCE_MESSAGE = (
+    "I don't have enough confident information in your documents to answer "
+    "that. Try rephrasing the question, or check that the relevant document "
+    "has finished processing."
+)
+
 DEFAULT_TOP_K = 5
 
 
@@ -46,6 +54,29 @@ class LLMProvider(Protocol):
 
     def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
         ...
+
+
+class GeminiLLMProvider:
+    """Streams chat completions from Gemini (`gemini-3.5-flash` by default)."""
+
+    def __init__(self, api_key: str, model: str = "gemini-3.5-flash") -> None:
+        from app.http import create_genai_client
+
+        self._client = create_genai_client(api_key)
+        self._model = model
+
+    async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
+        from google.genai import types
+
+        stream = await self._client.aio.models.generate_content_stream(
+            model=self._model,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(system_instruction=system_prompt),
+        )
+        async for chunk in stream:
+            text = getattr(chunk, "text", None)
+            if text:
+                yield text
 
 
 class OpenAILLMProvider:
@@ -86,16 +117,16 @@ class FakeLLMProvider:
 
 
 def get_llm_provider() -> LLMProvider:
-    """Factory: OpenAI provider when `OPENAI_API_KEY` is configured, else a fake."""
+    """Factory: Gemini → OpenAI → fake, logging which provider is active."""
     settings = get_settings()
+    if settings.gemini_api_key:
+        logger.info("orchestrator.using_gemini_llm_provider", model=settings.gemini_llm_model)
+        return GeminiLLMProvider(api_key=settings.gemini_api_key, model=settings.gemini_llm_model)
     if settings.openai_api_key:
+        logger.info("orchestrator.using_openai_llm_provider", model=settings.llm_model)
         return OpenAILLMProvider(api_key=settings.openai_api_key, model=settings.llm_model)
     logger.warning("orchestrator.no_api_key_using_fake_llm_provider")
     return FakeLLMProvider()
-
-
-def _assemble_context(chunks: list[RetrievedChunk]) -> str:
-    return "\n\n".join(f"[chunk {chunk.chunk_index}] {chunk.content}" for chunk in chunks)
 
 
 def _elapsed_ms(start: float) -> int:
@@ -125,10 +156,12 @@ class PipelineOrchestrator:
     async def run(
         self,
         prompt: str,
+        user_id: str,
         query_id: str | None = None,
         document_id: str | None = None,
     ) -> AsyncIterator[AnyPipelineEvent]:
         query_id = query_id or str(uuid.uuid4())
+        settings = get_settings()
         pipeline_start = time.perf_counter()
 
         query_embedding = None
@@ -150,7 +183,9 @@ class PipelineOrchestrator:
             yield event
         try:
             stage_start = time.perf_counter()
-            chunks = await self._retriever.top_k(query_embedding, k=self._top_k, document_id=document_id)
+            chunks = await self._retriever.top_k(
+                query_embedding, user_id=user_id, k=self._top_k, document_id=document_id
+            )
         except Exception as exc:  # noqa: BLE001
             logger.exception("pipeline.retrieve_failed", query_id=query_id)
             yield PipelineErrorEvent(stage=PipelineStage.RETRIEVE, message=str(exc))
@@ -166,6 +201,7 @@ class PipelineOrchestrator:
                     chunk_index=chunk.chunk_index,
                     content=chunk.content,
                     score=chunk.score,
+                    document_title=chunk.document_title,
                 )
                 for chunk in chunks
             ],
@@ -175,8 +211,10 @@ class PipelineOrchestrator:
             yield event
         try:
             stage_start = time.perf_counter()
-            context = _assemble_context(chunks)
-            user_prompt = f"Context:\n{context}\n\nQuestion: {prompt}"
+            context_result = assemble_context(
+                chunks, settings.retrieval_min_score, settings.max_context_tokens
+            )
+            user_prompt = f"Context:\n{context_result.context}\n\nQuestion: {prompt}"
         except Exception as exc:  # noqa: BLE001
             logger.exception("pipeline.assemble_context_failed", query_id=query_id)
             yield PipelineErrorEvent(stage=PipelineStage.ASSEMBLE_CONTEXT, message=str(exc))
@@ -185,7 +223,24 @@ class PipelineOrchestrator:
             stage=PipelineStage.ASSEMBLE_CONTEXT,
             status=StageStatus.SUCCESS,
             latency_ms=_elapsed_ms(stage_start),
+            low_confidence=context_result.low_confidence,
+            context=context_result.context,
+            assembled_context_tokens=estimate_tokens(context_result.context),
+            system_prompt=SYSTEM_PROMPT,
+            retrieval_min_score=settings.retrieval_min_score,
+            max_context_tokens=settings.max_context_tokens,
+            top_k=self._top_k,
         )
+
+        if context_result.low_confidence:
+            # Distinct, explained state (blueprint section 21): no chunk
+            # cleared the confidence threshold, so skip the LLM call
+            # entirely rather than risk a hallucinated answer or a generic
+            # failure.
+            logger.info("pipeline.low_confidence", query_id=query_id, chunk_count=len(chunks))
+            yield PipelineTokenEvent(token=LOW_CONFIDENCE_MESSAGE)
+            yield PipelineDoneEvent(query_id=query_id, total_latency_ms=_elapsed_ms(pipeline_start))
+            return
 
         async for event in self._run_stage(PipelineStage.GENERATE):
             yield event

@@ -17,7 +17,7 @@ Browser --HTTPS--> Next.js (apps/web, Vercel)
                       v
         Supabase Postgres + pgvector  <-- also used directly by Next.js for CRUD/RLS
                       |
-                  OpenAI API (embeddings + gpt-4o-mini streaming)
+                  Gemini API (embeddings + streaming; OpenAI optional fallback)
 ```
 
 | Layer | Choice |
@@ -27,7 +27,7 @@ Browser --HTTPS--> Next.js (apps/web, Vercel)
 | Database + vector store | Supabase Postgres with `pgvector` (no separate vector DB) |
 | Auth | Supabase Auth (JWT, verified independently by both Next.js and FastAPI) |
 | Cache / rate limiting | Upstash Redis (HTTP-based, serverless-friendly) |
-| LLM / embeddings | OpenAI `gpt-4o-mini` + `text-embedding-3-small`, behind a swappable `LLMProvider` interface |
+| LLM / embeddings | Gemini `gemini-3.5-flash` + `gemini-embedding-001` (1536 dims); OpenAI optional fallback; swappable `LLMProvider` / `EmbeddingProvider` |
 
 The SSE contract that ties the AI microservice to the browser (`pipeline.stage`, `pipeline.token`, `pipeline.done`, `pipeline.error`) and every shared data shape (`Document`, `DocumentChunk`, `Query`, `QueryPipelineEvent`, the `{ error: { code, message } }` API error shape) are defined once, as zod schemas, in [`packages/shared-types`](./packages/shared-types).
 
@@ -45,8 +45,10 @@ ragscope/
 ├── infra/
 │   ├── docker-compose.yml          # local Redis only; Supabase runs via `supabase start`
 │   └── supabase/migrations/        # SQL migrations applied to the Supabase Postgres instance
-├── .github/PULL_REQUEST_TEMPLATE.md
-├── .env.example                    # every env var needed across web + rag-engine + supabase + upstash + openai
+├── .github/
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── workflows/                  # CI + deploy (see CI / CD below)
+├── .env.example                    # every env var needed across web + rag-engine + supabase + upstash + Gemini/OpenAI
 └── RAG_Workbench_Blueprint.md      # full architecture blueprint
 ```
 
@@ -56,7 +58,7 @@ ragscope/
 - Python 3.11+
 - Docker (for local Redis and for the Supabase CLI's local stack)
 - [Supabase CLI](https://supabase.com/docs/guides/cli) (`npm install -g supabase` or see their docs)
-- An OpenAI API key (optional for local mock fallbacks in rag-engine)
+- A Gemini API key (preferred) or OpenAI API key (optional fallback; mocks if neither is set)
 
 ## Running locally
 
@@ -65,6 +67,8 @@ ragscope/
 ```bash
 docker compose -f infra/docker-compose.yml up -d
 ```
+
+That Redis is **TCP** (`localhost:6379`). Rate limiting in `apps/web` uses **Upstash Redis REST** (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`). For local demos you can leave those blank — the BFF **fails open** (allows requests). Production needs real Upstash REST credentials. Limits: `POST /api/query` 20/min, `POST /api/documents` 30/min per user.
 
 Supabase (its own local Docker stack). From `infra/supabase/`:
 
@@ -103,7 +107,7 @@ pip install -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-Runs on `http://localhost:8000`; health at `/health`. Missing `OPENAI_API_KEY` / `DATABASE_URL` fall back to mock providers.
+Runs on `http://localhost:8000`; health at `/health`. Missing `GEMINI_API_KEY` / `OPENAI_API_KEY` / `DATABASE_URL` fall back to mock providers.
 
 ### 5. `packages/shared-types`
 
@@ -112,6 +116,39 @@ Consumed by `apps/web` as a workspace dependency (source entry via Next `transpi
 ```bash
 npm run typecheck --workspace packages/shared-types
 ```
+
+## CI / CD
+
+GitHub Actions (blueprint §18):
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | `pull_request` + `push` to `main` / `develop` | **web:** `npm ci` (workspaces), shared-types typecheck, lint, typecheck, Vitest with `--coverage` (`@vitest/coverage-v8`, no hard thresholds), Next build with placeholder `NEXT_PUBLIC_*` env. **rag-engine:** pip + `ruff` + `pytest --cov=app` via `requirements-dev.txt`. |
+| [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | After **CI succeeds** on a **push** to `main` (`workflow_run`) | `curl` Vercel + Render **deploy hooks** if the secrets below are set; skips with a notice when unset (does not fail the workflow). |
+
+### Running tests
+
+```bash
+# Web (Vitest + RTL). Use --coverage locally the same way CI does.
+npm test --workspace apps/web
+npm run test:coverage --workspace apps/web
+
+# rag-engine (pytest + pytest-cov)
+cd services/rag-engine
+pip install -r requirements-dev.txt
+pytest --cov=app --cov-report=term-missing
+```
+
+Vitest is configured for low-RAM Windows hosts (`pool: forks`, `maxWorkers: 1`). CI runs `npm run test:coverage`; coverage is collected but does not fail the build on thresholds.
+
+### Repository secrets (GitHub → Settings → Secrets and variables → Actions)
+
+| Secret | Purpose |
+|---|---|
+| `VERCEL_DEPLOY_HOOK_URL` | Vercel Deploy Hook URL for `apps/web` (optional until production deploy) |
+| `RENDER_DEPLOY_HOOK_URL` | Render Deploy Hook URL for `services/rag-engine` (optional until production deploy) |
+
+Do **not** commit real hook URLs or API keys. App runtime secrets (Supabase, Gemini, Upstash, etc.) belong in Vercel/Render env settings, not in these workflows. Full platform wiring is tracked under `feature/deployment`.
 
 ## Branching / workflow
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -8,117 +8,65 @@ import {
   Controls,
   useNodesState,
   useEdgesState,
-  type Node,
-  type Edge,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { PipelineStatus, WorkbenchStage } from "@ragscope/shared-types";
-import { PIPELINE_STAGES, usePipelineStore, type StageState } from "@/lib/store/pipelineStore";
-import { PipelineStageNode, type PipelineStageNodeData } from "./PipelineStageNode";
-import { PipelineEdge, type PipelineEdgeData } from "./PipelineEdge";
+import { usePipelineStore, type ConnectionState } from "@/lib/store/pipelineStore";
+import { PipelineStageNode } from "./PipelineStageNode";
+import { PipelineEdge } from "./PipelineEdge";
+import { buildNodes, buildEdges } from "./pipelineGraph";
 
 const nodeTypes = { stage: PipelineStageNode };
 const edgeTypes = { pipeline: PipelineEdge };
 
-const stageMeta: Record<WorkbenchStage, { label: string; description: string; x: number }> = {
-  embed: { label: "Embed", description: "Query embedded via text-embedding-3-small", x: 40 },
-  retrieve: { label: "Retrieve", description: "pgvector cosine similarity, top-k=5", x: 320 },
-  assemble_context: {
-    label: "Assemble Context",
-    description: "Chunks + citations packed into the prompt window",
-    x: 600,
-  },
-  generate: { label: "Generate", description: "Streamed completion from gpt-4o-mini", x: 880 },
-};
-
-const CHAIN = ["start", ...PIPELINE_STAGES, "end"] as const;
-
-function statusOf(id: string, stages: Record<WorkbenchStage, StageState>): PipelineStatus {
-  if (id === "start") return "success";
-  if (id === "end") return stages.generate.status === "success" ? "success" : "pending";
-  return stages[id as WorkbenchStage].status;
-}
-
-function buildNodes(stages: Record<WorkbenchStage, StageState>): Node<PipelineStageNodeData>[] {
-  return [
-    {
-      id: "start",
-      type: "stage",
-      position: { x: -200, y: 132 },
-      draggable: false,
-      data: { terminal: "start", label: "Query", stage: "embed", status: "success", description: "" },
-    },
-    ...PIPELINE_STAGES.map((stage) => ({
-      id: stage,
-      type: "stage",
-      position: { x: stageMeta[stage].x, y: 90 },
-      draggable: true,
-      data: {
-        stage,
-        label: stageMeta[stage].label,
-        description: stageMeta[stage].description,
-        status: stages[stage].status,
-        latencyMs: stages[stage].latencyMs,
-      },
-    })),
-    {
-      id: "end",
-      type: "stage",
-      position: { x: 1160, y: 132 },
-      draggable: false,
-      data: {
-        terminal: "end",
-        label: "Response",
-        stage: "generate",
-        status: stages.generate.status === "success" ? "success" : "pending",
-        description: "",
-      },
-    },
-  ];
-}
-
-function buildEdges(stages: Record<WorkbenchStage, StageState>): Edge<PipelineEdgeData>[] {
-  const edges: Edge<PipelineEdgeData>[] = [];
-  for (let i = 0; i < CHAIN.length - 1; i += 1) {
-    const source = CHAIN[i]!;
-    const target = CHAIN[i + 1]!;
-    const targetStatus = statusOf(target, stages);
-    edges.push({
-      id: `e-${source}-${target}`,
-      source,
-      target,
-      type: "pipeline",
-      data: { active: targetStatus === "active", complete: targetStatus === "success" },
-    });
-  }
-  return edges;
+function isLiveConnection(connection: ConnectionState): boolean {
+  return connection === "connecting" || connection === "streaming";
 }
 
 export function PipelineCanvas() {
   const stages = usePipelineStore((state) => state.stages);
+  const connection = usePipelineStore((state) => state.connection);
+  const chunks = usePipelineStore((state) => state.chunks);
+  const errorMessage = usePipelineStore((state) => state.errorMessage);
+
   // Only used to seed the initial render; subsequent status changes flow
   // through the effect below via setNodes/setEdges, not by recomputing this.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const initialNodes = useMemo(() => buildNodes(stages), []);
+  const initialNodes = useMemo(() => buildNodes(stages, connection, chunks.length, errorMessage), []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const initialEdges = useMemo(() => buildEdges(stages), []);
+  const initialEdges = useMemo(() => buildEdges(stages, connection), []);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
 
   useEffect(() => {
     setNodes((current) =>
-      buildNodes(stages).map((next) => {
+      buildNodes(stages, connection, chunks.length, errorMessage).map((next) => {
         const existing = current.find((node) => node.id === next.id);
         return existing ? { ...next, position: existing.position } : next;
       })
     );
-    setEdges(buildEdges(stages));
-  }, [stages, setNodes, setEdges]);
+    setEdges(buildEdges(stages, connection));
+  }, [stages, connection, chunks, errorMessage, setNodes, setEdges]);
+
+  // Remounting `<ReactFlow>` re-triggers its mount-time `fitView`, so a
+  // fresh run (reset() -> "connecting") recenters the viewport even if the
+  // user had panned/zoomed away during a previous run — a "soft recenter"
+  // rather than an imperative instance API, so it stays test-friendly with
+  // a mocked `@xyflow/react`.
+  const [runId, setRunId] = useState(0);
+  const wasLiveRef = useRef(isLiveConnection(connection));
+  useEffect(() => {
+    const isLive = isLiveConnection(connection);
+    if (isLive && !wasLiveRef.current) {
+      setRunId((id) => id + 1);
+    }
+    wasLiveRef.current = isLive;
+  }, [connection]);
 
   return (
     <div className="relative h-full w-full bg-bg-canvas">
       <ReactFlow
+        key={runId}
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}

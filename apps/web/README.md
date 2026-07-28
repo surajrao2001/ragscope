@@ -55,13 +55,25 @@ Open [http://localhost:3000](http://localhost:3000). Try:
 | `npm run lint` | ESLint (`next/core-web-vitals`) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run test` | Run the Vitest suite once |
+| `npm run test:coverage` | Vitest once with `@vitest/coverage-v8` (no hard thresholds) |
 | `npm run test:watch` | Vitest in watch mode |
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local`. Every var is `NEXT_PUBLIC_*` on this
-branch — no secrets exist yet since auth and the AI service land on later
-feature branches (see Assumptions below).
+Copy `.env.example` to `.env.local` (and/or the monorepo root `.env.example`).
+
+Server-only Upstash REST vars for rate limiting (after auth on cost-heavy
+routes):
+
+| Var | Purpose |
+|---|---|
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST endpoint (production) |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token (production) |
+| `RATE_LIMIT_DISABLED` | Optional escape hatch (`true` = skip limiting) |
+
+When Upstash vars are unset, the BFF **fails open** so local demos work
+without Redis REST. `infra/docker-compose.yml` Redis is TCP-only and does
+not satisfy these vars. Limits: query **20/min**, document upload **30/min**.
 
 ## Folder map
 

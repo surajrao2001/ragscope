@@ -49,3 +49,14 @@ export const DocumentSummarySchema = z.object({
   createdAt: z.string().min(1),
 });
 export type DocumentSummary = z.infer<typeof DocumentSummarySchema>;
+
+/**
+ * File types accepted for direct upload (blueprint §10, §13). `url`
+ * documents are a distinct, not-yet-implemented ingestion path and are
+ * deliberately excluded from the upload allow-list.
+ */
+export const UPLOADABLE_SOURCE_TYPES = ["pdf", "txt", "md"] as const;
+export type UploadableSourceType = (typeof UPLOADABLE_SOURCE_TYPES)[number];
+
+/** Upload size ceiling enforced by the Next.js BFF before anything touches Storage (blueprint §13). */
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;

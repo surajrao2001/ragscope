@@ -5,11 +5,23 @@ import path from "node:path";
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: "jsdom",
+    // Component files opt into happy-dom via `// @vitest-environment happy-dom`.
+    // Default node keeps auth/store unit tests cheap on low-RAM machines.
+    environment: "node",
     globals: true,
     setupFiles: ["./tests/setup.ts"],
-    css: true,
+    css: false,
     exclude: ["node_modules", ".next"],
+    pool: "forks",
+    fileParallelism: false,
+    maxWorkers: 1,
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "text-summary"],
+      include: ["lib/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
+      exclude: ["**/*.d.ts", "**/node_modules/**", "**/.next/**"],
+      // No hard thresholds yet — CI collects coverage without failing the build.
+    },
   },
   resolve: {
     alias: {
