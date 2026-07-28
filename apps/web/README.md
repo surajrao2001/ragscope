@@ -62,6 +62,16 @@ Open [http://localhost:3000](http://localhost:3000). Try:
 
 Copy `.env.example` to `.env.local` (and/or the monorepo root `.env.example`).
 
+Core hosted env vars:
+
+| Var | Required in Vercel | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_APP_URL` | Yes | Public web origin, used for auth redirects and deployment-aware URLs |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Browser-safe Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Browser-safe Supabase anon key |
+| `RAG_ENGINE_URL` | Yes | Base URL for the deployed `services/rag-engine` Render service |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional | Server-only elevated Supabase access if a future server path needs it; do not expose to the browser |
+
 Server-only Upstash REST vars for rate limiting (after auth on cost-heavy
 routes):
 
@@ -74,6 +84,17 @@ routes):
 When Upstash vars are unset, the BFF **fails open** so local demos work
 without Redis REST. `infra/docker-compose.yml` Redis is TCP-only and does
 not satisfy these vars. Limits: query **20/min**, document upload **30/min**.
+
+### Vercel deployment notes
+
+- Set the Vercel project root to `apps/web`
+- Set `NEXT_PUBLIC_APP_URL` to the final Vercel domain, for example `https://your-app.vercel.app`
+- Set `RAG_ENGINE_URL` to the deployed Render service base URL
+- For Supabase Auth, configure:
+  - **Site URL** = the same `NEXT_PUBLIC_APP_URL`
+  - **Redirect URL** = `https://<your-vercel-domain>/api/auth/callback`
+- The GitHub OAuth flow in `LoginForm` redirects users back through `/api/auth/callback`, so that callback URL must exist in Supabase before hosted sign-in works
+- Production should set real `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`; otherwise the BFF intentionally fails open on rate limits
 
 ## Folder map
 
