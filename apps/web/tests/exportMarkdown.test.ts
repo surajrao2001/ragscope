@@ -13,7 +13,9 @@ describe("exportMarkdown", () => {
 
   it("copies markdown text to the clipboard", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+    vi.stubGlobal("navigator", {
+      clipboard: { writeText },
+    });
 
     await copyMarkdown("## Hello\n\nworld");
     expect(writeText).toHaveBeenCalledWith("## Hello\n\nworld");
