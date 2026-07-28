@@ -33,4 +33,13 @@ describe("TokenStreamView", () => {
     expect(screen.getByText("bold")).toBeInTheDocument();
     expect(screen.queryByText(/## Summary/)).not.toBeInTheDocument();
   });
+
+  it("enables copy/download once an answer exists and streaming has finished", () => {
+    usePipelineStore.getState().setConnection("done");
+    usePipelineStore.getState().appendToken("## Done");
+
+    render(<TokenStreamView />);
+    expect(screen.getByRole("button", { name: /copy answer as markdown/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /download answer as markdown/i })).toBeEnabled();
+  });
 });

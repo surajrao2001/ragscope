@@ -1,14 +1,16 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePipelineStore } from "@/lib/store/pipelineStore";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
+import { Button } from "@/components/ui/Button";
 import {
   buildAssembledPromptView,
   buildInspectorPayload,
 } from "@/lib/inspector/buildInspectorPayload";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
+import { copyMarkdown, downloadMarkdown } from "@/lib/markdown/exportMarkdown";
 import { cn } from "@/lib/utils/cn";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
@@ -30,6 +32,7 @@ export function ContextInspector() {
   const assembled = usePipelineStore((state) => state.assembled);
   const stages = usePipelineStore((state) => state.stages);
   const errorMessage = usePipelineStore((state) => state.errorMessage);
+  const [promptCopied, setPromptCopied] = useState(false);
 
   const payload = useMemo(
     () =>
@@ -62,8 +65,33 @@ export function ContextInspector() {
     [prompt, assembled]
   );
 
+  useEffect(() => {
+    if (!promptCopied) return;
+    const timer = window.setTimeout(() => setPromptCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [promptCopied]);
+
   const lowConfidence = stages.assemble_context.lowConfidence === true;
   const hasRun = mode !== "idle" || chunks.length > 0 || assembled !== null;
+  const canExportPrompt = Boolean(promptView.trim());
+
+  async function handleCopyPrompt() {
+    try {
+      await copyMarkdown(promptView);
+      setPromptCopied(true);
+    } catch {
+      setPromptCopied(false);
+    }
+  }
+
+  function handleDownloadPrompt() {
+    try {
+      const id = queryId?.slice(0, 8) ?? "draft";
+      downloadMarkdown(promptView, `ragscope-prompt-${id}.md`);
+    } catch {
+      // no-op when empty
+    }
+  }
 
   return (
     <Tabs defaultValue="json" className="flex h-full flex-col">
@@ -144,13 +172,37 @@ export function ContextInspector() {
         {!hasRun || !promptView ? (
           <EmptyState message="assembled prompt appears after context assembly succeeds." />
         ) : (
-          <div
-            className={cn(
-              "rounded-md border border-border-subtle bg-bg-inset p-3 text-text-secondary"
-            )}
-          >
-            <MarkdownContent compact>{promptView}</MarkdownContent>
-          </div>
+          <>
+            <div className="mb-2 flex justify-end gap-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!canExportPrompt}
+                onClick={() => void handleCopyPrompt()}
+                aria-label="Copy assembled prompt as markdown"
+              >
+                {promptCopied ? "Copied" : "Copy MD"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={!canExportPrompt}
+                onClick={handleDownloadPrompt}
+                aria-label="Download assembled prompt as markdown"
+              >
+                Download .md
+              </Button>
+            </div>
+            <div
+              className={cn(
+                "rounded-md border border-border-subtle bg-bg-inset p-3 text-text-secondary"
+              )}
+            >
+              <MarkdownContent compact>{promptView}</MarkdownContent>
+            </div>
+          </>
         )}
         <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
           {mode} · {connection}
